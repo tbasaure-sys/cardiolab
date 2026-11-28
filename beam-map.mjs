@@ -98,8 +98,8 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
    seen.add(cls+e.key);if(el.textContent!==text)el.textContent=text;el.title=e.name;el.style.setProperty('--c',e.color);
    v.set(...e.anchor).project(cam);if(v.z>1){el.hidden=true;return}const x=(v.x*.5+.5)*w,y=(-v.y*.5+.5)*h;
    const bw=el.offsetWidth||60,bh=el.offsetHeight||16;let ok=null;
-   for(const [dx,dy] of [[8,-bh-6],[8,6],[-bw-8,-bh-6],[-bw-8,6],[8,-bh*2-8],[-bw-8,-bh*2-8]]){const r=[x+dx,y+dy,bw,bh];if(r[0]<2||r[1]<2||r[0]+bw>w-2||r[1]+bh>h-2)continue;if(!placed.some(q=>r[0]<q[0]+q[2]+3&&r[0]+bw+3>q[0]&&r[1]<q[1]+q[3]+2&&r[1]+bh+2>q[1])){ok=r;break}}
-   if(!ok&&(cls!=='in-beam'||e.prio<=1)){for(const [dx,dy] of [[8,-bh-6],[-bw-8,6],[8,6],[-bw-8,-bh-6]]){const r=[x+dx,y+dy,bw,bh];if(r[0]>=2&&r[1]>=2&&r[0]+bw<=w-2&&r[1]+bh<=h-2){ok=r;break}}}
+   for(const [dx,dy] of [[8,-bh-6],[8,6],[-bw-8,-bh-6],[-bw-8,6],[8,-bh*2-8],[-bw-8,-bh*2-8],[8,bh+8],[-bw-8,bh+8],[-bw/2,-bh-10],[-bw/2,10],[8,-bh*3-10],[-bw-8,-bh*3-10],[8,bh*2+10],[-bw-8,bh*2+10]]){const r=[x+dx,y+dy,bw,bh];if(r[0]<2||r[1]<2||r[0]+bw>w-2||r[1]+bh>h-2)continue;if(!placed.some(q=>r[0]<q[0]+q[2]+3&&r[0]+bw+3>q[0]&&r[1]<q[1]+q[3]+2&&r[1]+bh+2>q[1])){ok=r;break}}
+   if(!ok&&(cls!=='in-beam'||e.prio<=1)){let least=Infinity;for(const [dx,dy] of [[8,-bh-6],[-bw-8,6],[8,6],[-bw-8,-bh-6],[8,-bh*2-8],[-bw-8,bh+8]]){const r=[x+dx,y+dy,bw,bh];if(r[0]<2||r[1]<2||r[0]+bw>w-2||r[1]+bh>h-2)continue;let over=0;for(const q of placed)over+=Math.max(0,Math.min(r[0]+bw,q[0]+q[2])-Math.max(r[0],q[0]))*Math.max(0,Math.min(r[1]+bh,q[1]+q[3])-Math.max(r[1],q[1]));if(over<least){least=over;ok=r}}}
    if(!ok){el.hidden=true;return}placed.push(ok);el.hidden=false;el.style.transform=`translate(${ok[0]}px,${ok[1]}px)`;el.style.setProperty('--ax',`${x-ok[0]}px`);el.style.setProperty('--ay',`${y-ok[1]}px`);
    el.classList.toggle('selected',e.ids.includes(selected));el.classList.toggle('new',!!e.enteredAt&&now-e.enteredAt<1600)};
   for(const g of ghosts){if(now-g.t0<2600)put(g,'left-beam','− '+g.short)}
