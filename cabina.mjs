@@ -9,6 +9,34 @@ export const SHORTCUTS=[
  ['Imagen',[['Espacio','Congelar / descongelar'],['+ / −','Profundidad'],[', / .','Ganancia − / +'],['F','Frecuencia (2,5 → 12 MHz)'],['G','Eco grande / tres vistas iguales'],['[ / ]','Foco más superficial / más profundo'],['H','Armónico (THI) sí / no'],['← → congelado','Recorrer el cine cuadro a cuadro'],['C','Doppler color'],['P / K','Doppler PW / CW'],['M','Modo M'],['Rueda sobre la eco','Profundidad (con Mayús: ganancia)'],['?','Mostrar u ocultar esta ayuda']]]
 ];
 
+// ---- layout decisions (pure, tested in tests/layout.test.mjs) ----
+// Smallest useful heights (px): the echo image, the image with a spectral or M-mode trace under it, a 3D view.
+export const MIN_IMAGE=300,MIN_SPECTRAL=440,MIN_3D=150;
+// Layout from the width of the practice area: wide ≥ 1180 · mid 900–1180 · narrow < 900 (image docked on top). 20 px of
+// hysteresis around each limit: a scrollbar appearing or going must not flip the layout back and forth.
+export function layoutMode(width,previous=null){
+ const lo=previous==='narrow'?920:900,hi=previous==='mid'?1200:1180;
+ return width<lo?'narrow':width<hi?'mid':'wide';
+}
+// Heights of the views. chrome.* is what each view needs besides its picture (heading, toolbar, card).
+// Returns {ws, scan, dock, flow}: height of the grid of views, of the image when the views are stacked, of the docked
+// image, and whether the deck follows in the page (true) instead of staying fixed at the bottom of the window.
+export function planHeights({mode,big,reference=false,hidden=false,cabina,full=false,spectral=false,innerHeight,top=0,deck=0,chrome}){
+ const image=spectral?MIN_SPECTRAL:MIN_IMAGE;
+ if(mode==='narrow')return {ws:null,scan:null,flow:false,dock:Math.min(innerHeight-70,Math.max(chrome.scan+(spectral?330:230),Math.min(.5*innerHeight,470)))};
+ if(hidden)return {ws:null,scan:null,dock:null,flow:cabina}; // a study or physics figure takes the place of the views
+ // views stacked at their own heights (reference clip open, or three equal views without room for a row of three): the
+ // page scrolls, so the deck scrolls with it
+ if(reference||(!big&&mode!=='wide'))return {ws:null,dock:null,scan:Math.max(420,chrome.scan+image),flow:cabina};
+ const need=big?Math.max(chrome.scan+image,2*(Math.max(chrome.patient,chrome.anatomy)+MIN_3D)+1):Math.max(chrome.scan+image,chrome.patient+MIN_3D+50,chrome.anatomy+MIN_3D+50);
+ if(!cabina)return {scan:null,dock:null,flow:false,ws:Math.max(need,big?Math.min(.66*innerHeight,620):Math.max(385,Math.min(.43*innerHeight,590)))};
+ if(mode==='wide'&&big&&!full)return {scan:null,dock:null,flow:false,ws:Math.max(need,Math.min(1100,innerHeight-top-14))}; // deck in a column beside the views
+ // deck under the views: fixed at the bottom of the window only when the views keep a useful size above it; otherwise the
+ // views take that size and the deck follows in the page (views + deck still fit one window once scrolled, when they can)
+ const room=innerHeight-top-deck-14;
+ return room>=need?{scan:null,dock:null,flow:false,ws:Math.min(820,room)}:{scan:null,dock:null,flow:true,ws:Math.max(need,Math.min(820,innerHeight-deck-16))};
+}
+
 export function mountCabina(api){
  // api: {nudge(key,delta), set(key,value), value(key), click(id), ready()}
  const main=document.querySelector('.practice-main'),workspace=document.querySelector('.workspace'),probe=document.querySelector('.probe-controls'),instrument=$('instrument');
@@ -23,24 +51,46 @@ export function mountCabina(api){
  document.body.append(help);
  const sweep=$('sweep');const sweepHome=document.createComment('sweep');
 
- // the three views take whatever height is left once the deck is on screen
- // (with «Eco grande» on a wide screen the deck is a column beside the views, so they take the full height left)
- function fit(){if(!on)return;const top=workspace.getBoundingClientRect().top+scrollY,side=deck.getBoundingClientRect().left>workspace.getBoundingClientRect().left+100;
-  document.documentElement.style.setProperty('--ws-h',`${Math.max(320,Math.min(side?1100:820,innerHeight-top-(side?0:deck.offsetHeight)-14))}px`)}
- function enable(v){
-  if(v&&document.body.classList.contains('phone-dock'))v=false;
-  if(v===on)return;on=v;document.body.classList.toggle('cabina',on);$('layout-toggle').textContent=on?'Diseño: cabina':'Diseño: clásico';$('layout-toggle').setAttribute('aria-pressed',String(on));
-  if(on){probe.before(probeHome);instrument.before(instrumentHome);sweep.before(sweepHome);workspace.after(deck);deck.append(probe,instrument);instrument.append(tools);probe.querySelector('.section-heading').append(sweep);requestAnimationFrame(fit)}
-  else{probeHome.replaceWith(probe);instrumentHome.replaceWith(instrument);sweepHome.replaceWith(sweep);tools.remove();deck.remove();instrument.classList.remove('full','tgc-open');document.documentElement.style.removeProperty('--ws-h')}
-  try{localStorage.setItem(KEY,on?'cabina':'clasico')}catch{}
-  dispatchEvent(new Event('resize'));
+ // ---- layout by the width the simulator really has ----
+ // The breakpoints follow the width of the practice area (an open side panel or a zoomed browser narrow it without the
+ // window changing), not the width of the window: see layoutMode and planHeights above.
+ const root=document.documentElement,B=document.body.classList,scanView=document.querySelector('.workspace>.scan'),patient=workspace.querySelector('.patient'),anatomy=workspace.querySelector('.anatomy'),scanHome=document.createComment('scan');
+ let mode=null,pref=false;
+ // height a view needs besides its picture (heading, toolbar, card, foot)
+ const chrome=view=>{let h=0;for(const c of view.children)if(!c.classList.contains('viewport')&&getComputedStyle(c).position!=='absolute')h+=c.offsetHeight;return h};
+ const spectral=()=>{const t=$('dop-tools');return !!t&&!t.hidden};
+ function fit(){
+  const px=(k,v)=>v==null?root.style.removeProperty(k):root.style.setProperty(k,`${Math.round(v)}px`);
+  const plan=planHeights({mode,big:B.contains('echo-big'),reference:workspace.classList.contains('with-reference'),hidden:!B.contains('phone-dock')&&!workspace.offsetParent,cabina:on,full:B.contains('console-full'),spectral:spectral(),
+   innerHeight,top:workspace.getBoundingClientRect().top+scrollY,deck:on?deck.offsetHeight:0,chrome:{scan:chrome(scanView),patient:chrome(patient),anatomy:chrome(anatomy)}});
+  px('--ws-h',plan.ws);px('--scan-h',plan.scan);px('--dock-h',plan.dock);B.toggle('deck-flow',!!plan.flow);
  }
- addEventListener('resize',fit);new ResizeObserver(fit).observe(deck);
+ // the cabina is what the user chose (pref) unless the image is docked (narrow): there the classic stack is used
+ function apply(){
+  const v=pref&&!B.contains('phone-dock');
+  if(v!==on){on=v;B.toggle('cabina',on);
+   if(on){probe.before(probeHome);instrument.before(instrumentHome);sweep.before(sweepHome);workspace.after(deck);deck.append(probe,instrument);instrument.append(tools);probe.querySelector('.section-heading').append(sweep)}
+   else{probeHome.replaceWith(probe);instrumentHome.replaceWith(instrument);sweepHome.replaceWith(sweep);tools.remove();deck.remove();instrument.classList.remove('full','tgc-open');B.remove('deck-flow','console-full');const f=tools.querySelector('#deck-full');f.setAttribute('aria-pressed','false');f.textContent='Consola completa'}}
+  $('layout-toggle').textContent=pref?'Diseño: cabina':'Diseño: clásico';$('layout-toggle').setAttribute('aria-pressed',String(pref));
+ }
+ function enable(v){pref=v;try{localStorage.setItem(KEY,v?'cabina':'clasico')}catch{}apply();dispatchEvent(new Event('resize'));requestAnimationFrame(fit)}
+ // narrow: the echo image leaves the grid of views and is docked at the top (sticky) while probe, console and 3D views scroll under it
+ function dock(v){if(v===B.contains('phone-dock'))return;B.toggle('phone-dock',v);if(v){scanView.before(scanHome);workspace.before(scanView)}else scanHome.replaceWith(scanView)}
+ function layout(){
+  const w=main.clientWidth;if(!w)return;
+  const next=layoutMode(w,mode);
+  if(next!==mode){mode=next;for(const m of ['wide','mid','narrow'])B.toggle('lay-'+m,m===mode);dock(mode==='narrow');apply();dispatchEvent(new Event('resize'))}
+  fit();
+ }
+ const watch=new ResizeObserver(()=>layout());for(const e of [main,deck,scanView.querySelector('.scan-modes'),$('view-card'),anatomy.querySelector('.view-heading'),patient.querySelector('.view-heading')])if(e)watch.observe(e);
+ addEventListener('resize',layout);
+ const changed=new MutationObserver(()=>fit());changed.observe(workspace,{attributes:true,attributeFilter:['class']}); // reference clip opened or closed
+ for(const f of [...document.querySelectorAll('.study-figure'),$('dop-tools'),$('color-tools'),$('echo-tools'),$('sim-tools')])if(f)changed.observe(f,{attributes:true,attributeFilter:['hidden']}); // a figure replaces the views; a spectral trace needs a taller image
  tools.querySelector('#deck-reset').onclick=()=>$('console-auto').click();
  tools.querySelector('#deck-tgc').onclick=e=>{const open=instrument.classList.toggle('tgc-open');e.currentTarget.setAttribute('aria-expanded',String(open))};
- tools.querySelector('#deck-full').onclick=e=>{const full=instrument.classList.toggle('full');e.currentTarget.setAttribute('aria-pressed',String(full));e.currentTarget.textContent=full?'Consola compacta':'Consola completa';fit()};
+ tools.querySelector('#deck-full').onclick=e=>{const full=instrument.classList.toggle('full');e.currentTarget.setAttribute('aria-pressed',String(full));e.currentTarget.textContent=full?'Consola compacta':'Consola completa';B.toggle('console-full',full);requestAnimationFrame(layout)};
  const toggleHelp=()=>{help.hidden=!help.hidden};tools.querySelector('#deck-keys').onclick=toggleHelp;help.querySelector('#shortcut-close').onclick=()=>help.hidden=true;
- $('layout-toggle').onclick=()=>enable(!on);
+ $('layout-toggle').onclick=()=>enable(!pref);
 
  // keyboard: ignored while typing or while a knob/slider/trackball has the focus (they use the arrows themselves)
  addEventListener('keydown',e=>{
@@ -81,13 +131,7 @@ export function mountCabina(api){
  let big=null;try{big=localStorage.getItem(BIG)}catch{}
  setBig(big?big==='1':true);
 
- // phones: the echo image is docked at the top and stays on screen (sticky) while the probe and the console scroll
- // under it; the page order becomes image → probe → console → 3D views
- const scanView=document.querySelector('.workspace>.scan'),scanHome=document.createComment('scan');const narrow=matchMedia('(max-width:650px)');
- function dock(){const v=narrow.matches;if(v===document.body.classList.contains('phone-dock'))return;document.body.classList.toggle('phone-dock',v);
-  if(v){if(on)enable(false);scanView.before(scanHome);workspace.before(scanView)}else scanHome.replaceWith(scanView);dispatchEvent(new Event('resize'))}
- narrow.addEventListener('change',dock);dock();
  let saved=null;try{saved=localStorage.getItem(KEY)}catch{}
- enable(saved?saved==='cabina':innerWidth>=1000);
- return {enable,get on(){return on},fit};
+ pref=saved?saved==='cabina':true;layout();apply();requestAnimationFrame(layout);
+ return {enable,get on(){return on},get mode(){return mode},fit};
 }

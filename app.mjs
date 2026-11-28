@@ -83,7 +83,7 @@ makeControl('pose-controls','tilt','Inclinar · tilt',-60,60,1,'°',1,'Barre el 
 makeControl('pose-controls','rock','Bascular · rock',-50,50,1,'°',1,'− lejos del marcador (izquierda de la imagen) / + hacia el marcador (derecha)');
 makeControl('image-controls','depth','Profundidad',30,240,5,'mm',1000);
 makeControl('image-controls','sector','Sector',45,110,1,'°');
-makeControl('image-controls','gain','Ganancia',.3,2.5,.1,'ajuste visual de la imagen eco');
+makeControl('image-controls','gain','Ganancia',.3,2.5,.1,'×',1,'ajuste visual de la imagen eco');
 function syncControls(){for(const c of controls){const raw=state[c.key]*c.factor,value=Number(raw.toFixed(c.factor===1000?1:Math.abs(raw-Math.round(raw))<.05?0:1));c.range.value=c.number.value=value;c.range.disabled=c.number.disabled=!ready||(frozen&&!(realEcho()&&c.key==='gain'))||(realEcho()&&['depth','sector'].includes(c.key))}document.querySelectorAll('[data-preset]').forEach(b=>{b.classList.toggle('active',b.dataset.preset===state.preset);b.disabled=frozen||!ready});$('goal').textContent=PRESETS[state.preset].goal;$('reset-pose').disabled=frozen||!ready;$('sweep').disabled=frozen||!ready;instrument?.update();references?.update({...teachingSnapshot(),frozen});videoImage?.update()}
 
 function makeView(id,isPatient){
@@ -185,7 +185,7 @@ function renderScan(){
   if(realEcho()){projection={source:'video'};videoImage?.paint(ctx,w,h,{...display,gain:state.gain});instrument?.update();return}
   if(simEcho()){drawSim();instrument?.update();return}
   $('depth-readout').textContent=cmText(active.pose.depth);
-  const p=active.pose,s=active.state,ySign=scanYSign(s.preset,pediatricDisplay),cx=w/2,baseScale=Math.min((w-45)/(2*p.depth*Math.sin(rad(p.sector/2))),(h-65)/p.depth),scale=baseScale*display.zoom,cy=(ySign===1?28:h-32)+ySign*p.depth*.55*(baseScale-scale);projection={cx,cy,scale,ySign};
+  const p=active.pose,s=active.state,ySign=scanYSign(s.preset,pediatricDisplay),cx=w/2,baseScale=Math.max(1,Math.min((w-45)/(2*p.depth*Math.sin(rad(p.sector/2))),(h-65)/p.depth)),scale=baseScale*display.zoom,cy=(ySign===1?28:h-32)+ySign*p.depth*.55*(baseScale-scale);projection={cx,cy,scale,ySign};
   $('orientation-note').textContent=ySign===-1?'Vértice abajo · presentación pediátrica':'Vértice arriba';
   const left=ySign*Math.PI/2-rad(p.sector/2),right=ySign*Math.PI/2+rad(p.sector/2),sector=new Path2D();sector.moveTo(cx,cy);sector.arc(cx,cy,p.depth*scale,left,right);sector.closePath();
   $('mode-anatomy').classList.toggle('active',s.mode==='anatomy'&&!display.sketch);$('mode-sketch').classList.toggle('active',s.mode==='anatomy'&&!!display.sketch);
@@ -254,7 +254,8 @@ function drawPixelProfile(e){const c=$('pixel-profile');if(!c)return;const W=c.w
  g.fillStyle='#9fb2bd';g.font='9px Consolas, monospace';g.fillText(`pérdida ${e.loss.total.toFixed(0)} dB`,8,10);g.fillStyle='#63ddc8';g.fillText('brillo',W-40,10);g.fillStyle='#9fb2bd';g.fillText('0',8,H-2);g.fillText(`${maxD.toFixed(0)} cm`,W-34,H-2)}
 function drawPixelMark(){if(!pixelAsk||!active)return;const {cx,cy,scale,ySign}=projection,px=cx+pixelAsk.x*scale,py=cy+pixelAsk.y*scale*ySign;ctx.save();ctx.strokeStyle='#ffe398';ctx.fillStyle='#ffe398';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(px,py);ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(px,py,7,0,Math.PI*2);ctx.stroke();ctx.restore()}
 // ---------------------------------------------------------------- simulated B-mode display
-function simProjection(w,h,p,ySign){const baseScale=Math.min((w-45)/(2*p.depth*Math.sin(rad(p.sector/2))),(h-72)/p.depth),scale=baseScale*display.zoom,cy=(ySign===1?28:h-44)+ySign*p.depth*.55*(baseScale-scale);return {cx:w/2,cy,scale,ySign}}
+// the scale never drops to zero or below, however small the canvas: a negative radius made the drawing throw on every frame
+function simProjection(w,h,p,ySign){const baseScale=Math.max(1,Math.min((w-45)/(2*p.depth*Math.sin(rad(p.sector/2))),(h-72)/p.depth)),scale=baseScale*display.zoom,cy=(ySign===1?28:h-44)+ySign*p.depth*.55*(baseScale-scale);return {cx:w/2,cy,scale,ySign}}
 // ECG from the beat timing at the patient's heart rate (cycle.mjs)
 function drawECG(x,y,w,h){ctx.save();ctx.strokeStyle='#2fe07a';ctx.lineWidth=1.2;ctx.beginPath();const span=2;for(let i=0;i<=w;i+=2){const t=phase-span+span*i/w,v=ecgValue(t);const yy=y+h*.72-v*h*.62;i?ctx.lineTo(x+i,yy):ctx.moveTo(x+i,yy)}ctx.stroke();
  ctx.fillStyle='#2fe07a';ctx.beginPath();ctx.arc(x+w,y+h*.72-ecgValue(phase)*h*.62,2.4,0,Math.PI*2);ctx.fill();ctx.font='10px Consolas';ctx.textAlign='right';ctx.fillText(`FC ${heartRate}${engine.params.breathing&&engine.params.beating?` · FR ${Math.round(heartRate/BREATH_BEATS)}`:''}${beatSpeed!==1?` · ${String(beatSpeed).replace('.',',')}×`:''}`,x+w,y+8);
@@ -515,9 +516,10 @@ $('sources').onclick=()=>openInfo('Alcance y fuentes',SOURCES);
 if(window.CARDIOLAB_PUBLIC){document.querySelector('#echo-source option[value=real]')?.remove();$('reference-toggle').hidden=true}
 
 let lastSweepRequest=0;
+let drawSimFailed=false; // a failure drawing the image is reported once and never stops the 3D views
 function animate(now){requestAnimationFrame(animate);frameCount++;videoImage?.tick();
   const dt=Math.min(.1,(now-lastTick)/1000);lastTick=now;if(!frozen&&engine.params.beating&&beatSpeed>0){const np=phase+dt*heartRate/60*beatSpeed;if(np>=1)breathBeat=(breathBeat+1)%BREATH_BEATS;phase=np%1;dop.beat+=dt*heartRate/60*beatSpeed}if(phaseLock!=null){phase=phaseLock;dop.beat=phaseLock}
-  if(simEcho()&&ready&&active){if(simQuick&&!dragging&&!sweeping&&now-lastPoseChange>260)requestSim(false);drawSim()}if(sweeping&&ready&&!frozen&&now-lastSweepRequest>65){state.tilt=clamp(sweepBase+12*Math.sin((now-sweepStart)/1500),-60,60);syncControls();requestSlice();lastSweepRequest=now}beam?.frame(now,selected);planeMap?.frame();for(const v of views){v.orbit.update();v.renderer.render(v.scene,v.camera)}if(recording){if(now-recording.lastFrame>50){compositeFrame();poseLog.push({t:now-recording.start,imageSource:realEcho()?'real-video':'atlas',video:realEcho()?videoImage.metadata():null,display:displaySnapshot(),gain:state.gain});recording.lastFrame=now}$('record').textContent=`■ ${Math.min(10,(now-recording.start)/1000).toFixed(1)} / 10 s`;if(now-recording.start>=10000&&recording.recorder.state==='recording')recording.recorder.stop()}}
+  if(simEcho()&&ready&&active){if(simQuick&&!dragging&&!sweeping&&now-lastPoseChange>260)requestSim(false);try{drawSim()}catch(e){if(!drawSimFailed){drawSimFailed=true;console.error(e)}}}if(sweeping&&ready&&!frozen&&now-lastSweepRequest>65){state.tilt=clamp(sweepBase+12*Math.sin((now-sweepStart)/1500),-60,60);syncControls();requestSlice();lastSweepRequest=now}beam?.frame(now,selected);planeMap?.frame();for(const v of views){v.orbit.update();v.renderer.render(v.scene,v.camera)}if(recording){if(now-recording.lastFrame>50){compositeFrame();poseLog.push({t:now-recording.start,imageSource:realEcho()?'real-video':'atlas',video:realEcho()?videoImage.metadata():null,display:displaySnapshot(),gain:state.gain});recording.lastFrame=now}$('record').textContent=`■ ${Math.min(10,(now-recording.start)/1000).toFixed(1)} / 10 s`;if(now-recording.start>=10000&&recording.recorder.state==='recording')recording.recorder.stop()}}
 async function boot(){
   manifest=await (await fetch('assets/anatomy.json')).json();const buffer=await gunzip(await (await fetch('assets/anatomy.bin.gz')).arrayBuffer()); // gzip: half the download
   const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buffer))].map(b=>b.toString(16).padStart(2,'0')).join('');if(hash!==manifest.geometrySHA256)throw Error('La geometría no coincide con su manifiesto');

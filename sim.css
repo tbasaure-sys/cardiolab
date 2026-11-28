@@ -53,7 +53,8 @@
 .coach-board li small{grid-column:1/-1;color:var(--muted);font-size:10px}
 .coach-board li.empty{display:block;color:var(--muted)}
 .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:4px 0 10px}
-.seg button{flex:1;border:0;border-radius:0;font-size:12px;background:#121c23}
+.seg{flex-wrap:wrap}
+.seg button{flex:1 1 auto;border:0;border-radius:0;font-size:12px;background:#121c23}
 .seg button.active{background:#1c3c39;color:#bafcef}
 .chd-card{border:1px solid var(--line);border-radius:10px;padding:4px 14px 12px;background:#111b22}
 .chd-card h2,#chd-feedback h2{font-size:15px}
@@ -73,7 +74,9 @@
 .beam-labels[hidden]{display:none}
 .beam-label{position:absolute;left:0;top:0;pointer-events:auto;font:600 10px 'Segoe UI',system-ui,sans-serif;padding:2px 6px;border-radius:3px;border:1px solid var(--c);background:rgba(8,14,19,.82);color:#eef6f8;white-space:nowrap;cursor:pointer;transition:opacity .2s;line-height:1.25}
 .beam-label::before{content:'';position:absolute;left:var(--ax);top:var(--ay);width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #0008}
-.beam-label[hidden]{display:none}
+/* a hidden label keeps its box (only invisible): the placement measures its width, and a label measured as absent was
+   placed as if it were short, cut by the edge of the view and hidden again on the next frame */
+.beam-label[hidden]{display:block;visibility:hidden;pointer-events:none}
 .beam-label.selected{background:var(--c);color:#071014}
 .beam-label.new{animation:beam-in 1.6s ease-out;border-width:2px}
 .beam-label.left-beam{border-style:dashed;color:#ffb89a;border-color:#ff9c7a;background:rgba(40,14,10,.8);animation:beam-out 2.6s ease-in forwards}
@@ -88,7 +91,6 @@
 body.cabina .windows{padding:8px 0}
 body.cabina .course-bar{padding:6px 0 8px}
 body.cabina .display-setting{padding:0 0 6px}
-body.cabina .workspace{height:var(--ws-h,52vh);max-height:none;min-height:320px}
 body.cabina .inspector{display:none}
 .deck{display:grid;grid-template-columns:minmax(300px,1fr) minmax(560px,2.05fr);gap:10px;align-items:stretch;padding:8px 0;position:sticky;bottom:0;z-index:20;background:var(--bg);border-top:1px solid var(--line)}
 body.cabina .probe-controls{padding:8px 12px 6px;background:#111b22;border:1px solid var(--line);border-radius:8px}
@@ -135,7 +137,6 @@ body.cabina .machine-console:not(.full) .console-knobs{padding-right:240px}
 .shortcut-cols dd{margin:0;color:#c9d6dd}
 kbd{font:11px Consolas,monospace;background:#0c151b;border:1px solid #3a4c57;border-bottom-width:2px;border-radius:4px;padding:1px 5px;white-space:nowrap}
 .shortcut-help p{color:var(--muted);font-size:11px;margin:10px 0 0}
-@media(max-width:999px){.deck{grid-template-columns:1fr;position:static}body.cabina .machine-console:not(.full) .console-knobs{padding-right:0}body.cabina .deck-tools{position:static;margin-top:6px}}
 body.cabina #pose-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
 body.cabina .machine-console:not(.full) .capture-bank{flex-direction:row;margin-left:auto}
 body.cabina .machine-console:not(.full) .capture-bank .machine-key,body.cabina .machine-console:not(.full) .machine-key.wide{width:auto;margin:0}
@@ -151,8 +152,8 @@ body.cabina .machine-console:not(.full) .console-knobs{padding-right:365px}
    narrower than that margin allowed (cabina with three views, zoomed browsers) */
 body.cabina .machine-console:not(.full){display:flex;flex-direction:column}
 body.cabina .machine-console:not(.full) .deck-tools{position:static;order:-1;flex-wrap:wrap;justify-content:flex-end;margin:0 0 4px}
-body.cabina .machine-console:not(.full) .console-knobs{padding-right:0;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));row-gap:8px}
-@media(max-width:999px){#layout-toggle{display:none}.deck>*{min-width:0}body.cabina #pose-controls{grid-template-columns:1fr}body.cabina .machine-console:not(.full) .console-knobs{grid-template-columns:repeat(3,1fr)}}
+body.cabina .machine-console:not(.full) .console-knobs{padding-right:0;grid-template-columns:repeat(auto-fit,minmax(66px,1fr));row-gap:8px}
+.deck>*{min-width:0}
 @media(max-width:650px){.header-right .status{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 @media(max-width:650px){.header-right #sources-top{font-size:10px;padding:5px 7px}.header-right .status{max-width:80px}.brand{font-size:16px}}
 /* image-only practice: the heart is hidden, only the echo image guides the probe */
@@ -199,39 +200,20 @@ body.image-only .view.anatomy .viewport::after{content:'Corazón oculto · guía
 .phone-bar[hidden]{display:none}
 @media(max-width:650px){.phone-grid{grid-template-columns:1fr}.phone-qr{max-width:220px}}
 
-/* «Eco grande»: the echo image takes the right side at full height; chest and heart stack on the left. From 1000 px of
-   width: below 1101 px the page used to fall back to chest | heart with the echo image underneath, where the fixed deck
-   of the cabina covered it (laptops with display scaling or browser zoom land exactly there) */
-@media(min-width:1000px){
-body.echo-big .workspace:not(.with-reference){grid-template-columns:minmax(240px,.6fr) minmax(0,1.7fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
-body.echo-big .workspace:not(.with-reference)>.patient{grid-column:1;grid-row:1}
-body.echo-big .workspace:not(.with-reference)>.anatomy{grid-column:1;grid-row:2;border-left:0;border-top:1px solid var(--line)}
-body.echo-big .workspace:not(.with-reference)>.scan{grid-column:2;grid-row:1/span 2}
-body.echo-big .workspace:not(.with-reference) .patient .view-foot,body.echo-big .workspace:not(.with-reference) .anatomy .view-foot{display:none}
-body.echo-big .workspace:not(.with-reference) .patient .view-heading,body.echo-big .workspace:not(.with-reference) .anatomy .view-heading{height:auto;min-height:34px;padding:5px 10px;flex-wrap:wrap}
-body.echo-big .workspace:not(.with-reference) .anatomy .heading-checks{gap:6px}
-}
-/* 1000–1100 px: undo the stacked fallback of the base sheet for «Eco grande» (fixed heights, image across both columns) */
-@media(min-width:1000px) and (max-width:1100px){
-body.echo-big .workspace:not(.with-reference){height:var(--ws-h,min(66vh,620px))}
-body.echo-big .workspace:not(.with-reference)>.patient,body.echo-big .workspace:not(.with-reference)>.anatomy{height:auto;min-height:0}
-body.echo-big .workspace:not(.with-reference)>.scan{height:auto;min-height:0;border-top:0;border-left:1px solid var(--line)!important}
-}
-/* three views stacked (no «Eco grande») on a narrow window: the deck scrolls with the page instead of covering the image */
-@media(max-width:1100px){body.cabina:not(.echo-big) .deck{position:static}}
-/* short windows with the cabina: the bars above the views and the deck give their height to the image */
+header{min-height:68px;padding-top:6px;padding-bottom:6px}
+/* short windows: the bars above the views (and the deck of the cabina) give their height to the image */
 @media(max-height:860px) and (min-width:1000px){
-body.cabina header{height:46px}
-body.cabina .brand{font-size:18px}
-body.cabina .header-right{gap:8px}
-body.cabina .header-right button{padding:4px 9px;font-size:12px;white-space:nowrap}
-body.cabina .header-right .status{font-size:11px;white-space:nowrap}
-body.cabina .windows{padding:5px 0}
-body.cabina .windows button{padding:5px 10px;font-size:13px}
-body.cabina .course-bar{padding:3px 0 5px;gap:8px}
-body.cabina .course-bar>div{gap:6px;flex-wrap:wrap}
-body.cabina .course-bar button{padding:4px 9px;font-size:12px}
-body.cabina .display-setting{padding:0 0 4px}
+header{min-height:46px;padding-top:3px;padding-bottom:3px}
+.brand{font-size:18px}
+.header-right{gap:8px}
+.header-right button{padding:4px 9px;font-size:12px}
+.header-right .status{font-size:11px}
+.windows,body.cabina .windows{padding:5px 0}
+.windows button{padding:5px 10px;font-size:13px}
+.course-bar,body.cabina .course-bar{padding:3px 0 5px;gap:8px}
+.course-bar>div{gap:6px}
+.course-bar button{padding:4px 9px;font-size:12px}
+.display-setting,body.cabina .display-setting{padding:0 0 4px}
 body.cabina .deck{padding:5px 0}
 body.cabina .machine-console:not(.full) .console-feedback{display:none}
 body.cabina .probe-controls{padding:6px 10px 4px}
@@ -240,42 +222,12 @@ body.cabina .view-card{margin:0 10px 2px;padding:3px 10px 3px 12px}
 body.cabina .view-card dl,body.cabina #scan-foot{display:none}
 }
 .echo-big-toggle{font-size:11px;padding:3px 8px;margin-right:8px;background:none;border-color:#35505a;color:#bfeee5}
-@media(max-width:999px){.echo-big-toggle{display:none}}
-
-/* wide screens, cabina + «Eco grande»: the deck (probe + console) becomes a column to the right of the views (not while
-   a side panel — trainer, drills, lesions, course — takes the width: then it stays under the image) */
-@media(min-width:1101px){
-body.cabina.echo-big .practice-shell:not(.with-tutor) .practice-main{display:grid;grid-template-columns:minmax(0,1fr) clamp(380px,30vw,470px);column-gap:12px;align-items:start}
-body.cabina.echo-big .practice-shell:not(.with-tutor) .practice-main>*{grid-column:1/-1}
-body.cabina.echo-big .practice-shell:not(.with-tutor) .practice-main>.workspace{grid-column:1}
-body.cabina.echo-big .practice-shell:not(.with-tutor) .practice-main>.deck{grid-column:2;display:flex;flex-direction:column;gap:8px;margin:0;max-height:var(--ws-h);overflow:auto}
-body.cabina.echo-big .practice-shell:not(.with-tutor) .deck #pose-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
-body.cabina.echo-big .practice-shell:not(.with-tutor) .deck .machine-console:not(.full){display:flex;flex-direction:column}
-body.cabina.echo-big .practice-shell:not(.with-tutor) .deck .deck-tools{position:static;order:-1;flex-wrap:wrap;margin:0 0 4px}
-body.cabina.echo-big .practice-shell:not(.with-tutor) .deck .machine-console:not(.full) .console-knobs{grid-template-columns:repeat(4,minmax(0,1fr));padding-right:0;row-gap:8px}
-body.cabina.echo-big .practice-shell:not(.with-tutor) .deck #pose-controls input[type=number]{width:62px}
-body.cabina.echo-big .practice-shell:not(.with-tutor) .deck .machine-console:not(.full) .mode-keys,body.cabina.echo-big .practice-shell:not(.with-tutor) .deck .machine-console:not(.full) .mode-bank{flex-wrap:wrap}
-}
 
 /* probe maneuver sliders: value + unit, a larger hit area */
 .slider .value{display:inline-flex;align-items:center;gap:3px}.slider .unit{font:10px Consolas,monospace;color:#7f95a1;min-width:14px}
 .slider input[type=range]{height:22px;cursor:ew-resize}.slider label>span:first-child{cursor:help}
 .knob{touch-action:none}.knob.turning{box-shadow:0 0 0 3px #63ddc855}
 
-/* phones: image docked on top (sticky), then probe, console, 3D views */
-@media(max-width:650px){
-body.phone-dock .practice-main{display:flex;flex-direction:column}
-body.phone-dock .practice-main>*{order:5}
-body.phone-dock .practice-main>.display-setting{order:0}
-body.phone-dock .practice-main>.scan{order:1;position:sticky;top:0;z-index:40;height:min(46vh,430px);background:#05080b;border:1px solid var(--line);border-radius:0 0 8px 8px;box-shadow:0 6px 14px #000a}
-body.phone-dock .practice-main>.scan .view-foot{display:none}
-body.phone-dock .practice-main>.scan .view-heading{height:34px;padding:6px 10px}
-body.phone-dock .practice-main>.scan .scan-modes{height:auto;min-height:32px;padding-bottom:4px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
-body.phone-dock .practice-main>.scan .scan-modes>*{flex:0 0 auto}
-body.phone-dock .practice-main>.inspector{order:2}
-body.phone-dock .practice-main>.machine-console,body.phone-dock .practice-main>#instrument{order:3}
-body.phone-dock .practice-main>.workspace{order:4;margin-top:12px}
-}
 /* cockpit: the window buttons and the learning modes share one row when they fit (more height for the image) */
 @media(min-width:1101px){
 body.cabina main{display:flex;flex-wrap:wrap;column-gap:22px;align-items:center}
@@ -415,3 +367,92 @@ body.study-open .workspace{display:none}.bedside-figure[hidden]{display:none}bod
 .tour-card{position:fixed;right:18px;bottom:18px;z-index:70;width:min(360px,92vw);background:#15212a;border:1px solid #4fa89a;border-radius:10px;padding:12px 14px;box-shadow:0 14px 34px #000c;font-size:13px;line-height:1.45}
 .tour-card strong{font-size:14px}.tour-card p{margin:6px 0 10px}.tour-nav{display:flex;gap:6px;align-items:center}.tour-nav span{margin:0 auto 0 6px;font-size:11px;color:var(--muted)}.tour-nav button{font-size:12px;padding:3px 10px}
 .tour-ring{outline:2px solid #63ddc8!important;outline-offset:3px;border-radius:8px}
+
+/* ================= layout by the width the simulator really has =================
+   cabina.mjs measures the practice area and sets  body.lay-wide (≥ 1180 px) · lay-mid (900–1180) · lay-narrow (< 900, with
+   body.phone-dock: image docked on top).  An open side panel or browser zoom narrow that area without changing the window,
+   so rules keyed on the window width left views of 120 px and a console over the lesson panel.  The heights come from
+   cabina.mjs too (--ws-h, --scan-h, --dock-h): no view is ever smaller than a useful picture; when the window is too short
+   for that, the page scrolls and nothing is laid over anything else. */
+.workspace{height:var(--ws-h,43vh);max-height:none}
+body.cabina .workspace{min-height:320px}
+body.cabina .workspace.with-reference{height:auto}
+body.deck-flow .deck{position:static}
+body.lay-narrow #layout-toggle,body.lay-narrow .echo-big-toggle{display:none}
+body:not(.lay-wide) .inspector{grid-template-columns:1fr}
+body:not(.lay-wide) .image-controls{border-left:0;padding-left:0;border-top:1px solid var(--line)}
+body:not(.lay-wide) .probe-controls{padding-right:0}
+body.lay-mid.cabina #pose-controls .unit{display:none}
+body.lay-mid.cabina .probe-controls .section-heading{height:auto;min-height:24px}
+
+/* mid, three equal views: chest | heart in a row, the image under them at full width */
+body.lay-mid:not(.echo-big) .workspace:not(.with-reference){grid-template-columns:1fr 1fr;height:auto}
+body.lay-mid:not(.echo-big) .workspace:not(.with-reference)>.patient,body.lay-mid:not(.echo-big) .workspace:not(.with-reference)>.anatomy{height:340px}
+body.lay-mid:not(.echo-big) .workspace:not(.with-reference)>.scan{grid-column:1/-1;height:var(--scan-h,440px);border-top:1px solid var(--line);border-left:0}
+
+/* «Eco grande» (wide and mid): the image takes the right side at full height; chest and heart stack on the left */
+body.echo-big:not(.phone-dock) .workspace:not(.with-reference){grid-template-columns:minmax(250px,.6fr) minmax(0,1.7fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr);height:var(--ws-h,min(66vh,620px))}
+body.echo-big:not(.phone-dock) .workspace:not(.with-reference)>.patient{grid-column:1;grid-row:1}
+body.echo-big:not(.phone-dock) .workspace:not(.with-reference)>.anatomy{grid-column:1;grid-row:2;border-left:0;border-top:1px solid var(--line)}
+body.echo-big:not(.phone-dock) .workspace:not(.with-reference)>.scan{grid-column:2;grid-row:1/span 2}
+body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .patient .view-foot,body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .anatomy .view-foot{display:none}
+body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .patient .view-heading,body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .anatomy .view-heading{min-height:34px;padding:5px 10px}
+body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .anatomy .heading-checks{gap:4px 8px}
+
+/* wide, cabina + «Eco grande»: the deck (probe + console) is a column to the right of the views */
+body.lay-wide.cabina.echo-big:not(.console-full) .practice-main{display:grid;grid-template-columns:minmax(0,1fr) clamp(380px,30vw,470px);column-gap:12px;align-items:start}
+body.lay-wide.cabina.echo-big:not(.console-full) .practice-main>*{grid-column:1/-1}
+body.lay-wide.cabina.echo-big:not(.console-full) .practice-main>.workspace{grid-column:1}
+body.lay-wide.cabina.echo-big:not(.console-full) .practice-main>.deck{grid-column:2;display:flex;flex-direction:column;gap:8px;margin:0;max-height:var(--ws-h);overflow:auto;position:static}
+body.lay-wide.cabina.echo-big:not(.console-full) .deck #pose-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.lay-wide.cabina.echo-big:not(.console-full) .deck .machine-console:not(.full) .console-knobs{grid-template-columns:repeat(4,minmax(0,1fr))}
+body.lay-wide.cabina.echo-big:not(.console-full) .deck #pose-controls input[type=number]{width:62px}
+body.lay-wide.cabina.echo-big:not(.console-full) .deck .machine-console:not(.full) .mode-keys,body.lay-wide.cabina.echo-big:not(.console-full) .deck .machine-console:not(.full) .mode-bank{flex-wrap:wrap}
+
+/* in that column the TGC sliders open inside the console (a popover above it would be cut by the scrolling column) */
+body.lay-wide.cabina.echo-big:not(.console-full) .machine-console.tgc-open:not(.full) .tgc-bank{position:static;width:auto;box-shadow:none;margin:6px 0 0;order:5}
+
+/* narrow: the image is docked on top (sticky) and stays on screen; probe, console and the 3D views scroll under it */
+body.phone-dock .practice-main{display:flex;flex-direction:column}
+body.phone-dock .practice-main>*{order:5}
+body.phone-dock .practice-main>.display-setting{order:0}
+body.phone-dock .practice-main>.scan{order:1;position:sticky;top:0;z-index:40;height:var(--dock-h,min(46vh,430px));background:#05080b;border:1px solid var(--line);border-radius:0 0 8px 8px;box-shadow:0 6px 14px #000a}
+body.phone-dock .practice-main>.scan .view-foot{display:none}
+body.phone-dock .practice-main>.scan .view-heading{min-height:34px;padding:6px 10px}
+body.phone-dock .practice-main>.scan .scan-modes{padding-bottom:4px}
+body.phone-dock .practice-main>.inspector{order:2}
+body.phone-dock .practice-main>.machine-console,body.phone-dock .practice-main>#instrument{order:3}
+body.phone-dock .practice-main>.workspace{order:4;margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));height:auto;min-height:0}
+body.phone-dock .practice-main>.workspace>.view{height:340px}
+body.phone-dock .practice-main>.workspace>.view+.view{border-top:1px solid var(--line)}
+body.phone-dock .sliders{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+@media(max-width:650px){
+body.phone-dock .practice-main>.scan .scan-modes{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent)} /* the fading edge tells that the row continues */
+body.phone-dock .practice-main>.scan .scan-modes>*{flex:0 0 auto}
+body.phone-dock .practice-main>.workspace>.view{height:330px}
+body.phone-dock .practice-main>.workspace>.view+.view{border-left:0}
+}
+
+/* the toolbar of the image is one wrapping row: its groups (source, simulation, colour, Doppler) do not wrap as blocks,
+   which left each control on a line of its own and took the height of the image */
+.scan-modes{gap:4px 5px}
+#echo-tools:not([hidden]),#sim-tools:not([hidden]),#color-tools:not([hidden]),#dop-tools:not([hidden]){display:contents}
+
+/* header: a long status (a Doppler read-out) is cut with an ellipsis instead of pushing the buttons off the window */
+header{gap:14px;height:auto}
+.brand{white-space:nowrap;flex:0 0 auto}
+.header-right{min-width:0;flex:1 1 auto;justify-content:flex-end;flex-wrap:wrap;row-gap:5px}
+.header-right .status{min-width:0;flex:1 1 60px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header-right button{flex:0 0 auto;white-space:nowrap}
+
+/* learning modes and course progress: the tabs wrap, the progress keeps its line */
+.course-bar{flex-wrap:wrap;row-gap:6px}
+.course-bar>.panel-tabs{flex:1 1 auto;flex-wrap:wrap;min-width:0;row-gap:6px}
+.course-bar>.course-progress{flex:0 0 auto;white-space:nowrap;margin-left:auto}
+/* phones: the header buttons share one small size and wrap in at most two short rows */
+@media(max-width:650px){
+.header-right{gap:5px}
+.header-right button{font-size:10px;padding:5px 7px}
+.brand .divider{display:none}
+header{min-height:54px}
+}
