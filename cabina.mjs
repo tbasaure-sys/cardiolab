@@ -18,17 +18,28 @@ export function layoutMode(width,previous=null){
  const lo=previous==='narrow'?920:900,hi=previous==='mid'?1200:1180;
  return width<lo?'narrow':width<hi?'mid':'wide';
 }
+// «Eco grande»: chest and heart stacked in a column beside the image, or side by side at full height (chest | heart |
+// image)? Stacked, each 3D picture gets half the height; on a short window that is too little to read the reference, while
+// the image, limited by its height, has width to spare. Side by side when stacked they would be under 200 px (250 px to
+// go back: no flip-flop) and the image keeps at least 440 px of width. The width of each 3D view depends only on the
+// width available (never on heights: a narrower image wraps its toolbar, which would feed back). Returns {row, refWidth}.
+export function refRow({ws,width,chrome,wasRow=false}){
+ const each=ws/2-Math.max(chrome.patient,chrome.anatomy),refWidth=Math.round(Math.max(220,Math.min(300,.26*width))/10)*10;
+ const row=each<(wasRow?250:200)&&width-2*refWidth>=440;
+ return {row,refWidth:row?refWidth:null};
+}
 // Heights of the views. chrome.* is what each view needs besides its picture (heading, toolbar, card).
 // Returns {ws, scan, dock, flow}: height of the grid of views, of the image when the views are stacked, of the docked
 // image, and whether the deck follows in the page (true) instead of staying fixed at the bottom of the window.
-export function planHeights({mode,big,reference=false,hidden=false,cabina,full=false,spectral=false,innerHeight,top=0,deck=0,chrome}){
+export function planHeights({mode,big,row=false,reference=false,hidden=false,cabina,full=false,spectral=false,innerHeight,top=0,deck=0,chrome}){
  const image=spectral?MIN_SPECTRAL:MIN_IMAGE;
  if(mode==='narrow')return {ws:null,scan:null,flow:false,dock:Math.min(innerHeight-70,Math.max(chrome.scan+(spectral?330:230),Math.min(.5*innerHeight,470)))};
  if(hidden)return {ws:null,scan:null,dock:null,flow:cabina}; // a study or physics figure takes the place of the views
  // views stacked at their own heights (reference clip open, or three equal views without room for a row of three): the
  // page scrolls, so the deck scrolls with it
  if(reference||(!big&&mode!=='wide'))return {ws:null,dock:null,scan:Math.max(420,chrome.scan+image),flow:cabina};
- const need=big?Math.max(chrome.scan+image,2*(Math.max(chrome.patient,chrome.anatomy)+MIN_3D)+1):Math.max(chrome.scan+image,chrome.patient+MIN_3D+50,chrome.anatomy+MIN_3D+50);
+ // «Eco grande» stacks chest and heart in one column (two equal rows) unless they stand side by side (row, see refRow)
+ const need=big&&!row?Math.max(chrome.scan+image,2*(Math.max(chrome.patient,chrome.anatomy)+MIN_3D)+1):Math.max(chrome.scan+image,chrome.patient+MIN_3D+50,chrome.anatomy+MIN_3D+50);
  if(!cabina)return {scan:null,dock:null,flow:false,ws:Math.max(need,big?Math.min(.66*innerHeight,620):Math.max(385,Math.min(.43*innerHeight,590)))};
  if(mode==='wide'&&big&&!full)return {scan:null,dock:null,flow:false,ws:Math.max(need,Math.min(1100,innerHeight-top-14))}; // deck in a column beside the views
  // deck under the views: fixed at the bottom of the window only when the views keep a useful size above it; otherwise the
@@ -50,6 +61,9 @@ export function mountCabina(api){
  help.innerHTML=`<div class="shortcut-head"><strong>Atajos de teclado</strong><button id="shortcut-close" aria-label="Cerrar">×</button></div><div class="shortcut-cols">${SHORTCUTS.map(([t,rows])=>`<section><h3>${t}</h3><dl>${rows.map(([k,d])=>`<dt><kbd>${k}</kbd></dt><dd>${d}</dd>`).join('')}</dl></section>`).join('')}</div><p>Los atajos no actúan mientras escribes en un campo.</p>`;
  document.body.append(help);
  const sweep=$('sweep');const sweepHome=document.createComment('sweep');
+ // in the cabina the two buttons of the probe (reset window, sweep) take the empty sixth cell of the grid of maneuvers:
+ // beside the title they made it wrap or cut it whenever the panel was narrow
+ const resetPose=$('reset-pose'),resetHome=document.createComment('reset-pose'),poseActions=document.createElement('div');poseActions.className='pose-actions';
 
  // ---- layout by the width the simulator really has ----
  // The breakpoints follow the width of the practice area (an open side panel or a zoomed browser narrow it without the
@@ -61,16 +75,25 @@ export function mountCabina(api){
  const spectral=()=>{const t=$('dop-tools');return !!t&&!t.hidden};
  function fit(){
   const px=(k,v)=>v==null?root.style.removeProperty(k):root.style.setProperty(k,`${Math.round(v)}px`);
-  const plan=planHeights({mode,big:B.contains('echo-big'),reference:workspace.classList.contains('with-reference'),hidden:!B.contains('phone-dock')&&!workspace.offsetParent,cabina:on,full:B.contains('console-full'),spectral:spectral(),
-   innerHeight,top:workspace.getBoundingClientRect().top+scrollY,deck:on?deck.offsetHeight:0,chrome:{scan:chrome(scanView),patient:chrome(patient),anatomy:chrome(anatomy)}});
-  px('--ws-h',plan.ws);px('--scan-h',plan.scan);px('--dock-h',plan.dock);B.toggle('deck-flow',!!plan.flow);
+  const big=B.contains('echo-big');
+  // Applying a plan can change what it was computed from (side by side, the image is narrower and its toolbar may wrap):
+  // measure, plan and apply again until nothing changes, in this same call, so the page never shows an in-between state.
+  for(let pass=0,last='';pass<4;pass++){
+   const args={mode,big,row:B.contains('ref-row'),reference:workspace.classList.contains('with-reference'),hidden:!B.contains('phone-dock')&&!workspace.offsetParent,cabina:on,full:B.contains('console-full'),spectral:spectral(),
+    innerHeight,top:workspace.getBoundingClientRect().top+scrollY,deck:on?deck.offsetHeight:0,chrome:{scan:chrome(scanView),patient:chrome(patient),anatomy:chrome(anatomy)}};
+   // chest and heart side by side when stacked they would be too short (decided on the height the stacked layout would get)
+   const stacked=planHeights({...args,row:false}),ref=big&&stacked.ws!=null?refRow({ws:stacked.ws,width:workspace.clientWidth,chrome:args.chrome,wasRow:args.row}):{row:false,refWidth:null};
+   const plan=ref.row?planHeights({...args,row:true}):stacked,key=JSON.stringify([plan,ref]);
+   if(key===last)break;last=key;
+   B.toggle('ref-row',ref.row);px('--ref-w',ref.refWidth);px('--ws-h',plan.ws);px('--scan-h',plan.scan);px('--dock-h',plan.dock);B.toggle('deck-flow',!!plan.flow);
+  }
  }
  // the cabina is what the user chose (pref) unless the image is docked (narrow): there the classic stack is used
  function apply(){
   const v=pref&&!B.contains('phone-dock');
   if(v!==on){on=v;B.toggle('cabina',on);
-   if(on){probe.before(probeHome);instrument.before(instrumentHome);sweep.before(sweepHome);workspace.after(deck);deck.append(probe,instrument);instrument.append(tools);probe.querySelector('.section-heading').append(sweep)}
-   else{probeHome.replaceWith(probe);instrumentHome.replaceWith(instrument);sweepHome.replaceWith(sweep);tools.remove();deck.remove();instrument.classList.remove('full','tgc-open');B.remove('deck-flow','console-full');const f=tools.querySelector('#deck-full');f.setAttribute('aria-pressed','false');f.textContent='Consola completa'}}
+   if(on){probe.before(probeHome);instrument.before(instrumentHome);sweep.before(sweepHome);workspace.after(deck);deck.append(probe,instrument);instrument.append(tools);resetPose.before(resetHome);poseActions.append(resetPose,sweep);$('pose-controls').append(poseActions)}
+   else{probeHome.replaceWith(probe);instrumentHome.replaceWith(instrument);sweepHome.replaceWith(sweep);resetHome.replaceWith(resetPose);poseActions.remove();tools.remove();deck.remove();instrument.classList.remove('full','tgc-open');B.remove('deck-flow','console-full');const f=tools.querySelector('#deck-full');f.setAttribute('aria-pressed','false');f.textContent='Consola completa'}}
   $('layout-toggle').textContent=pref?'Diseño: cabina':'Diseño: clásico';$('layout-toggle').setAttribute('aria-pressed',String(pref));
  }
  function enable(v){pref=v;try{localStorage.setItem(KEY,v?'cabina':'clasico')}catch{}apply();dispatchEvent(new Event('resize'));requestAnimationFrame(fit)}

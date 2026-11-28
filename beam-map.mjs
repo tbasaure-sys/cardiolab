@@ -13,6 +13,7 @@ import {toWorld,inSector,BODY} from './geometry.mjs';
 const SHORT={'Aurícula derecha':'AD','Aurícula izquierda':'AI','Ventrículo derecho':'VD','Ventrículo izquierdo':'VI','Aorta ascendente':'Ao ascendente','Arco aórtico':'Arco aórtico','Aorta torácica':'Ao descendente','Tronco braquiocefálico':'T. braquiocefálico','Arteria carótida común izquierda':'Carótida izq.','Arteria subclavia izquierda':'Subclavia izq.','Tronco pulmonar':'Tronco pulmonar','Bifurcación pulmonar':'Bifurcación AP','Arteria pulmonar derecha':'APD','Arteria pulmonar izquierda':'API','Vena cava superior':'VCS','Vena cava inferior · porción torácica':'VCI','Vena pulmonar superior derecha':'VP sup. der.','Vena pulmonar inferior derecha':'VP inf. der.','Vena pulmonar superior izquierda':'VP sup. izq.','Vena pulmonar inferior izquierda':'VP inf. izq.','Músculo papilar inferior · VD':'Papilar VD','Músculo papilar anterior · VD':'Papilar VD','Músculo papilar septal · VD':'Papilar VD','Músculo papilar inferior · VI':'Papilar VI','Arteria coronaria derecha':'CD','Arteria coronaria izquierda':'TCI','Arteria interventricular anterior':'DA','Arteria circunfleja':'Cx','Seno coronario':'Seno coronario'};
 const VALVE_OF=name=>name.startsWith('Valva mitral')?'mitral':name.startsWith('Valva tricúspide')?'tricuspid':name.startsWith('Valva aórtica')?'aortic':name.startsWith('Valva pulmonar')?'pulmonary':null;
 const VALVE={mitral:{name:'Válvula mitral',color:0xfff1a8},tricuspid:{name:'Válvula tricúspide',color:0xffe0a0},aortic:{name:'Válvula aórtica',color:0xffffff},pulmonary:{name:'Válvula pulmonar',color:0xe8f4ff}};
+const shortValve=name=>name.replace('Válvula ','V. ');
 // label priority: chambers and valves first, small vessels last
 function priority(name){if(/^(Ventr|Aur)/.test(name))return 0;if(/^Válvula/.test(name))return 1;if(/Aorta|aórtico|Tronco pulmonar|Vena cava/.test(name))return 2;if(/pulmonar|Papilar|Músculo/.test(name))return 3;return 4}
 
@@ -20,6 +21,8 @@ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+
 
 export function mountBeamMap({view,byId,colorFor,onSelect}){
  const host=view.host,layer=document.createElement('div');layer.className='beam-labels';host.append(layer);
+ const leaders=document.createElementNS('http://www.w3.org/2000/svg','svg');leaders.setAttribute('class','beam-leaders');layer.append(leaders);
+ const path=document.getElementById('beam-path')||document.createElement('div'); // the strip «Eje del haz» at the bottom of the view: labels stay above it
  const material=new LineMaterial({linewidth:3.2,vertexColors:true,transparent:true,depthTest:false,worldUnits:false});
  const lines=new LineSegments2(new LineSegmentsGeometry(),material);lines.renderOrder=8;lines.frustumCulled=false;view.scene.add(lines);
  let prevPose=null,enabled=true,valves=[],inBeam=new Map(),ghosts=[],flashes=new Map(),pathText='',pose=null;
@@ -38,6 +41,17 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
   return best&&best.len>.003?{A:best.A,B:best.B,center:best.A.map((x,i)=>(x+best.B[i])/2)}:null;
  }
  const planeXY=(p,w)=>{const q=sub(w,p.origin);return [dot(q,p.u),dot(q,p.d)]};
+ // the part of a parametric valve that the sector of the plane shows: {c: chord or ring, inside: its segments in the sector}
+ function valveSection(v,p){const c=valveChord(v,p);if(!c)return null;let seg=[];
+  if(c.ring){for(let k=0;k<c.ring.length-1;k++)seg.push([c.ring[k],c.ring[k+1]])}else seg=[[c.A,c.B]];
+  const inside=seg.filter(([A,B])=>{const a=planeXY(p,A),b=planeXY(p,B);return inSector((a[0]+b[0])/2,(a[1]+b[1])/2,p)});return inside.length?{c,inside}:null}
+ // What a plane crosses, from the ids of the heart meshes in its sector (scout-worker.mjs) plus the parametric valves:
+ // Map key → {name, short, prio}, with the same keys as the map of the plane in use, so the two can be compared.
+ function contentsFor(ids,p){const out=new Map();
+  for(const id of ids){const m=byId.get(id);if(!m||m.kind!=='heart')continue;const valve=VALVE_OF(m.name),key=valve?'valve:'+valve:'mesh:'+m.id,name=valve?VALVE[valve].name:m.name;
+   if(!out.has(key))out.set(key,{name,short:valve?shortValve(name):(SHORT[m.name]||m.name),prio:priority(name)})}
+  for(const v of valves)if(valveSection(v,p)){const key='valve:'+v.id;if(!out.has(key))out.set(key,{name:VALVE[v.id].name,short:shortValve(VALVE[v.id].name),prio:1})}
+  return out}
 
  function update(active,selected){
   if(!active)return;pose=active.pose;const p=pose,positions=[],colors=[],next=new Map(),col=new THREE.Color();
@@ -48,16 +62,14 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
    for(let i=0;i<s.length;i+=4){const mx=(s[i]+s[i+2])/2,my=(s[i+1]+s[i+3])/2;if(!inSector(mx,my,p))continue;push(toWorld(p,s[i],s[i+1]),toWorld(p,s[i+2],s[i+3]),valve?VALVE[valve].color:new THREE.Color(...m.color).offsetHSL(0,.1,.18));sx+=mx;sy+=my;n++;pts.push([mx,my])}
    if(!n)continue;const cx=sx/n,cy=sy/n;let anchor=pts[0],bd=1e9;for(const q of pts){const d=(q[0]-cx)**2+(q[1]-cy)**2;if(d<bd){bd=d;anchor=q}}
    const prev=next.get(key);if(prev){prev.ids.push(m.id);continue}
-   next.set(key,{key,name,short:valve?name:(SHORT[m.name]||m.name),ids:[m.id],anchorXY:anchor,anchor:toWorld(p,anchor[0],anchor[1]),color:valve?'#'+new THREE.Color(VALVE[valve].color).getHexString():colorFor(m),prio:priority(name),pts})}
+   next.set(key,{key,name,short:valve?shortValve(name):(SHORT[m.name]||m.name),ids:[m.id],anchorXY:anchor,anchor:toWorld(p,anchor[0],anchor[1]),color:valve?'#'+new THREE.Color(VALVE[valve].color).getHexString():colorFor(m),prio:priority(name),pts})}
   // parametric valves (the atlas lacks the anterior mitral leaflet and one tricuspid leaflet)
-  for(const v of valves){const c=valveChord(v,p);if(!c)continue;const key='valve:'+v.id,info=VALVE[v.id];let seg=[];
-   if(c.ring){for(let k=0;k<c.ring.length-1;k++)seg.push([c.ring[k],c.ring[k+1]])}else seg=[[c.A,c.B]];
-   const inside=seg.filter(([A,B])=>{const a=planeXY(p,A),b=planeXY(p,B);return inSector((a[0]+b[0])/2,(a[1]+b[1])/2,p)});if(!inside.length)continue;
+  for(const v of valves){const cut=valveSection(v,p);if(!cut)continue;const {c,inside}=cut,key='valve:'+v.id,info=VALVE[v.id];
    for(const [A,B] of inside)push(A,B,info.color);
    const mid=inside[Math.floor(inside.length/2)],anchor=mid[0].map((x,i)=>(x+mid[1][i])/2),xy=planeXY(p,anchor);
    const pts=inside.map(([A,B])=>{const a=planeXY(p,A),b=planeXY(p,B);return [(a[0]+b[0])/2,(a[1]+b[1])/2]});
    const e=next.get(key);if(e){e.pts.push(...pts);continue}
-   next.set(key,{key,name:info.name+(c.ring?' · anillo en eje corto':''),short:info.name.replace('Válvula ','V. '),ids:[],anchorXY:xy,anchor,color:'#'+new THREE.Color(info.color).getHexString(),prio:1,pts})}
+   next.set(key,{key,name:info.name+(c.ring?' · anillo en eje corto':''),short:shortValve(info.name),ids:[],anchorXY:xy,anchor,color:'#'+new THREE.Color(info.color).getHexString(),prio:1,pts})}
   const geo=new LineSegmentsGeometry();if(positions.length){geo.setPositions(positions);geo.setColors(colors)}lines.geometry.dispose();lines.geometry=geo;
   // entries and exits (a window jump changes everything at once: no fanfare then)
   const now=performance.now(),entered=[...next.keys()].filter(k=>!inBeam.has(k)),left=[...inBeam.keys()].filter(k=>!next.has(k));
@@ -91,19 +103,41 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
   for(const mesh of view.anatomical){const f=flashes.get(mesh.userData.id),mat=mesh.material;if(!f)continue;
    const k=(now-f.t0)/(f.kind==='in'?1100:1500);if(k>=1){flashes.delete(mesh.userData.id);mat.emissive.set(selected===mesh.userData.id?0x263b31:0);style(selected);continue}
    const a=Math.pow(1-k,1.5);if(f.kind==='in'){mat.emissive.setRGB(.55*a,.95*a,.8*a)}else{mat.emissive.setRGB(.9*a,.35*a,.2*a);mat.opacity=Math.max(mat.opacity,.1+.55*a)}}
-  // labels: project, then place by priority avoiding overlaps
-  const cam=view.camera,v=new THREE.Vector3(),placed=[],seen=new Set();
+  // labels: in two columns at the sides of the heart, each joined to its structure by a line, so that no label covers
+  // the section it names. Each goes to the side its structure is on, at its height; where several want the same
+  // height they are spread, and when a column is full the least important ones are left out.
+  const cam=view.camera,v=new THREE.Vector3(),seen=new Set(),items=[];
   const list=[...inBeam.values()].sort((a,b)=>a.prio-b.prio||a.anchorXY[1]-b.anchorXY[1]);
-  const put=(e,cls,text)=>{let el=labels.get(cls+e.key);if(!el){el=document.createElement('button');el.className='beam-label '+cls;el.onclick=()=>{if(e.ids[0]!=null)onSelect(e.ids[0])};layer.append(el);labels.set(cls+e.key,el)}
+  const want=(e,cls,text)=>{let el=labels.get(cls+e.key);if(!el){el=document.createElement('button');el.className='beam-label '+cls;el.onclick=()=>{if(e.ids[0]!=null)onSelect(e.ids[0])};layer.append(el);labels.set(cls+e.key,el)}
    seen.add(cls+e.key);if(el.textContent!==text)el.textContent=text;el.title=e.name;el.style.setProperty('--c',e.color);
-   v.set(...e.anchor).project(cam);if(v.z>1){el.hidden=true;return}const x=(v.x*.5+.5)*w,y=(-v.y*.5+.5)*h;
-   const bw=el.offsetWidth||60,bh=el.offsetHeight||16;let ok=null;
-   for(const [dx,dy] of [[8,-bh-6],[8,6],[-bw-8,-bh-6],[-bw-8,6],[8,-bh*2-8],[-bw-8,-bh*2-8],[8,bh+8],[-bw-8,bh+8],[-bw/2,-bh-10],[-bw/2,10],[8,-bh*3-10],[-bw-8,-bh*3-10],[8,bh*2+10],[-bw-8,bh*2+10]]){const r=[x+dx,y+dy,bw,bh];if(r[0]<2||r[1]<2||r[0]+bw>w-2||r[1]+bh>h-2)continue;if(!placed.some(q=>r[0]<q[0]+q[2]+3&&r[0]+bw+3>q[0]&&r[1]<q[1]+q[3]+2&&r[1]+bh+2>q[1])){ok=r;break}}
-   if(!ok&&(cls!=='in-beam'||e.prio<=1)){let least=Infinity;for(const [dx,dy] of [[8,-bh-6],[-bw-8,6],[8,6],[-bw-8,-bh-6],[8,-bh*2-8],[-bw-8,bh+8]]){const r=[x+dx,y+dy,bw,bh];if(r[0]<2||r[1]<2||r[0]+bw>w-2||r[1]+bh>h-2)continue;let over=0;for(const q of placed)over+=Math.max(0,Math.min(r[0]+bw,q[0]+q[2])-Math.max(r[0],q[0]))*Math.max(0,Math.min(r[1]+bh,q[1]+q[3])-Math.max(r[1],q[1]));if(over<least){least=over;ok=r}}}
-   if(!ok){el.hidden=true;return}placed.push(ok);el.hidden=false;el.style.transform=`translate(${ok[0]}px,${ok[1]}px)`;el.style.setProperty('--ax',`${x-ok[0]}px`);el.style.setProperty('--ay',`${y-ok[1]}px`);
-   el.classList.toggle('selected',e.ids.includes(selected));el.classList.toggle('new',!!e.enteredAt&&now-e.enteredAt<1600)};
-  for(const g of ghosts){if(now-g.t0<2600)put(g,'left-beam','− '+g.short)}
-  let shown=0;for(const e of list){if(shown>=11&&e.prio>=3&&!e.ids.includes(selected)){const el=labels.get('in-beam'+e.key);if(el)el.hidden=true;seen.add('in-beam'+e.key);continue}put(e,'in-beam',(e.enteredAt&&now-e.enteredAt<1600?'+ ':'')+e.short);shown++}
+   v.set(...e.anchor).project(cam);if(v.z>1){el.hidden=true;return}
+   items.push({e,el,cls,x:(v.x*.5+.5)*w,y:(-v.y*.5+.5)*h,bw:el.offsetWidth||60,bh:el.offsetHeight||16,forced:cls!=='in-beam'||e.prio<=1||e.ids.includes(selected)})};
+  for(const g of ghosts){if(now-g.t0<2600)want(g,'left-beam','− '+g.short)}
+  // minor structures that share a short name (the papillary muscles of one ventricle) get a single label
+  const named=new Set();
+  let shown=0;for(const e of list){const twin=e.prio>=3&&named.has(e.short);named.add(e.short);if((twin||(shown>=11&&e.prio>=3))&&!e.ids.includes(selected)){const el=labels.get('in-beam'+e.key);if(el)el.hidden=true;seen.add('in-beam'+e.key);continue}want(e,'in-beam',(e.enteredAt&&now-e.enteredAt<1600?'+ ':'')+e.short);shown++}
+  const leads=[];
+  if(items.length){
+   let lo=1e9,hi=-1e9;for(const it of items){if(it.x<lo)lo=it.x;if(it.x>hi)hi=it.x}const top=4,bottom=h-(path.offsetHeight||0)-6;
+   // the left half of the structures (by position) to the left column, the rest to the right: two columns of equal length
+   const byX=[...items].sort((a,b)=>a.x-b.x),nLeft=Math.ceil(byX.length/2);byX.forEach((it,i)=>it.side=i<nLeft?-1:1);
+   for(const side of [-1,1]){
+    const col=items.filter(it=>it.side===side).sort((a,b)=>a.y-b.y);if(!col.length)continue;
+    // leave out the least important while the column cannot hold them all
+    const fits=()=>col.reduce((s,it)=>s+it.bh+3,0)<=bottom-top;
+    while(col.length>1&&!fits()){let drop=-1;for(let i=0;i<col.length;i++)if(drop<0||(col[i].forced?-1:col[i].e.prio)>(col[drop].forced?-1:col[drop].e.prio))drop=i;col[drop].el.hidden=true;col.splice(drop,1)}
+    const widest=Math.max(...col.map(it=>it.bw)),edge=side<0?Math.max(3,Math.min(lo-30-widest,w*.5-widest-40)):Math.min(w-3,Math.max(hi+30+widest,w*.5+widest+40));
+    let y=top;for(const it of col){it.ly=Math.max(y,Math.min(bottom-it.bh,it.y-it.bh/2));y=it.ly+it.bh+3}
+    y=bottom;for(let i=col.length-1;i>=0;i--){const it=col[i];if(it.ly+it.bh>y)it.ly=y-it.bh;y=it.ly-3}
+    for(const it of col){it.lx=side<0?edge:edge-it.bw;if(it.lx<3)it.lx=3;if(it.lx+it.bw>w-3)it.lx=w-3-it.bw;
+     it.el.hidden=false;it.el.style.transform=`translate(${Math.round(it.lx)}px,${Math.round(it.ly)}px)`;it.el.style.setProperty('--ax',`${it.x-it.lx}px`);it.el.style.setProperty('--ay',`${it.y-it.ly}px`);
+     it.el.classList.toggle('selected',it.e.ids.includes(selected));it.el.classList.toggle('new',!!it.e.enteredAt&&now-it.e.enteredAt<1600);
+     leads.push([side<0?it.lx+it.bw:it.lx,it.ly+it.bh/2,it.x,it.y,it.e.color,it.cls!=='in-beam'])}}
+  }
+  // the lines from each label to its structure
+  while(leaders.childElementCount<leads.length)leaders.append(document.createElementNS('http://www.w3.org/2000/svg','line'));
+  for(let i=0;i<leaders.childElementCount;i++){const ln=leaders.children[i],q=leads[i];if(!q){ln.setAttribute('visibility','hidden');continue}
+   ln.setAttribute('visibility','visible');ln.setAttribute('x1',q[0]);ln.setAttribute('y1',q[1]);ln.setAttribute('x2',q[2]);ln.setAttribute('y2',q[3]);ln.setAttribute('stroke',q[5]?'#ff9c7a':q[4]);ln.setAttribute('stroke-dasharray',q[5]?'3 3':'')}
   for(const [k,el] of labels)if(!seen.has(k)){el.remove();labels.delete(k)}
   ghosts=ghosts.filter(g=>now-g.t0<2600);
  }
@@ -119,5 +153,5 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
   cam.position.lerp(goal.pos,k);o.target.lerp(goal.target,k);cam.up.lerp(goal.up,k).normalize();cam.lookAt(o.target);
   if(cam.position.distanceTo(goal.pos)<1e-4&&cam.up.distanceTo(goal.up)<1e-3){cam.position.copy(goal.pos);cam.up.copy(goal.up);if(!follow)goal=null}aligning=false}
  function setEnabled(on){enabled=on;lines.visible=on;layer.hidden=!on;if(!on){for(const mesh of view.anatomical)mesh.material.emissive.setRGB(0,0,0);flashes.clear()}}
- return {update,style,frame,setEnabled,setValves,setFollow,track,set onFollow(f){onFollow=f},get follow(){return follow},get goalPosition(){return goal?.pos||null},get enabled(){return enabled},get path(){return pathText},snapshot:()=>({inBeam:[...inBeam.values()].map(e=>e.name),path:pathText,ghosts:ghosts.map(g=>g.name)})};
+ return {update,style,frame,setEnabled,setValves,setFollow,track,contentsFor,contents:()=>new Map([...inBeam].map(([k,e])=>[k,{name:e.name,short:e.short,prio:e.prio}])),set onFollow(f){onFollow=f},get follow(){return follow},get goalPosition(){return goal?.pos||null},get enabled(){return enabled},get path(){return pathText},snapshot:()=>({inBeam:[...inBeam.values()].map(e=>e.name),path:pathText,ghosts:ghosts.map(g=>g.name)})};
 }

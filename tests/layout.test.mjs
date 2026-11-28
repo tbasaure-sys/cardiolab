@@ -3,7 +3,7 @@
 // down to 120 px, the fixed console covered the views or the lesson panel, and a negative drawing radius stopped the 3D
 // views. These tests pin the rules that replaced that.
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-import {layoutMode,planHeights,MIN_IMAGE,MIN_SPECTRAL,MIN_3D} from '../cabina.mjs';
+import {layoutMode,planHeights,refRow,MIN_IMAGE,MIN_SPECTRAL,MIN_3D} from '../cabina.mjs';
 
 const chrome={scan:130,patient:34,anatomy:78};
 
@@ -43,6 +43,23 @@ test('stacked views, a replaced workspace and the full console never get a fixed
  assert.equal(planHeights({mode:'wide',big:true,hidden:true,cabina:true,innerHeight:900,top:187,deck:214,chrome}).flow,true);
  // full console (600 px) on a wide screen: under the views, following in the page
  assert.equal(planHeights({mode:'wide',big:true,cabina:true,full:true,innerHeight:768,top:150,deck:600,chrome}).flow,true);
+});
+
+test('«Eco grande» on a short window: chest and heart side by side instead of two short stacked views',()=>{
+ // the window of the report: stacked, each 3D picture would be under 200 px → side by side, 260 px wide each
+ const stacked=planHeights({mode:'mid',big:true,cabina:true,innerHeight:758,top:187,deck:272,chrome});
+ const r=refRow({ws:stacked.ws,width:1002,chrome});assert.equal(r.row,true);assert.equal(r.refWidth,260);assert.ok(1002-2*r.refWidth>=440,'the image keeps its width');
+ // side by side each view has the whole height: the image and the 3D views keep their minimum
+ const p=planHeights({mode:'mid',big:true,row:true,cabina:true,innerHeight:758,top:187,deck:272,chrome});
+ assert.ok(p.ws-chrome.scan>=MIN_IMAGE);assert.ok(p.ws-chrome.anatomy>=MIN_3D+50);
+ // a tall window keeps the column (image as wide as possible)
+ assert.equal(refRow({ws:700,width:950,chrome}).row,false);
+ // not when the image would be left too narrow
+ assert.equal(refRow({ws:420,width:836,chrome}).row,false);
+ // no flip-flop: between 200 and 250 px per stacked view the arrangement stays as it was
+ const ws=2*(78+225);assert.equal(refRow({ws,width:1002,chrome}).row,false);assert.equal(refRow({ws,width:1002,chrome,wasRow:true}).row,true);
+ // the width of the 3D views depends on the width only
+ for(const w of [900,1002,1100,1180])assert.equal(refRow({ws:420,width:w,chrome}).refWidth,refRow({ws:300,width:w,chrome}).refWidth);
 });
 
 test('narrow: the docked image leaves room for the controls under it',()=>{
