@@ -383,7 +383,6 @@ body:not(.lay-wide) .inspector{grid-template-columns:1fr}
 body:not(.lay-wide) .image-controls{border-left:0;padding-left:0;border-top:1px solid var(--line)}
 body:not(.lay-wide) .probe-controls{padding-right:0}
 body.lay-mid.cabina #pose-controls .unit{display:none}
-body.lay-mid.cabina .probe-controls .section-heading{height:auto;min-height:24px}
 
 /* mid, three equal views: chest | heart in a row, the image under them at full width */
 body.lay-mid:not(.echo-big) .workspace:not(.with-reference){grid-template-columns:1fr 1fr;height:auto}
@@ -398,6 +397,12 @@ body.echo-big:not(.phone-dock) .workspace:not(.with-reference)>.scan{grid-column
 body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .patient .view-foot,body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .anatomy .view-foot{display:none}
 body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .patient .view-heading,body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .anatomy .view-heading{min-height:34px;padding:5px 10px}
 body.echo-big:not(.phone-dock) .workspace:not(.with-reference) .anatomy .heading-checks{gap:4px 8px}
+
+/* «Eco grande» on a short window (body.ref-row, set by cabina.mjs): chest | heart | image, each at full height */
+body.echo-big.ref-row:not(.phone-dock) .workspace:not(.with-reference){grid-template-columns:var(--ref-w,230px) var(--ref-w,230px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+body.echo-big.ref-row:not(.phone-dock) .workspace:not(.with-reference)>.patient{grid-column:1;grid-row:1}
+body.echo-big.ref-row:not(.phone-dock) .workspace:not(.with-reference)>.anatomy{grid-column:2;grid-row:1;border-top:0;border-left:1px solid var(--line)}
+body.echo-big.ref-row:not(.phone-dock) .workspace:not(.with-reference)>.scan{grid-column:3;grid-row:1}
 
 /* wide, cabina + «Eco grande»: the deck (probe + console) is a column to the right of the views */
 body.lay-wide.cabina.echo-big:not(.console-full) .practice-main{display:grid;grid-template-columns:minmax(0,1fr) clamp(380px,30vw,470px);column-gap:12px;align-items:start}
@@ -456,3 +461,49 @@ header{gap:14px;height:auto}
 .brand .divider{display:none}
 header{min-height:54px}
 }
+
+/* ================= reference of the probe (probe-guide.mjs, beam-map.mjs) ================= */
+/* chest view: numbered intercostal spaces, landmarks, the position in words, and a profile in the corner */
+.probe-guide{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.probe-guide i{position:absolute;left:0;top:0;font-style:normal;white-space:nowrap;pointer-events:none}
+.probe-guide i[hidden],.probe-inset[hidden]{display:none}
+.probe-guide .eic{font:600 9px Consolas,monospace;color:#8fa3b0;background:rgba(8,14,19,.55);border-radius:50%;width:14px;height:14px;line-height:14px;text-align:center}
+.probe-guide .eic.here{color:#071014;background:#63ddc8;width:17px;height:17px;line-height:17px;font-size:11px;box-shadow:0 0 0 2px #63ddc855}
+.probe-guide .landmark{font:9px 'Segoe UI',system-ui,sans-serif;color:#7d919e;text-shadow:0 0 3px #000}
+.probe-where{position:absolute;left:0;right:0;bottom:0;padding:5px 9px 6px;background:linear-gradient(180deg,rgba(8,14,19,.0),rgba(8,14,19,.88) 30%);display:flex;flex-direction:column;gap:1px;line-height:1.3}
+.probe-where b{font-size:12px;font-weight:650;color:#e9f5f2}
+.probe-where b::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#63ddc8;margin-right:6px;vertical-align:1px}
+.probe-where span{font-size:10px;color:#a9bcc7}
+.probe-where span[hidden]{display:none}
+.probe-inset{position:absolute;top:6px;right:6px;border:1px solid #34464f;border-radius:3px;box-shadow:0 2px 8px #0008}
+.probe-inset span{position:absolute;left:4px;top:2px;font-size:8.5px;letter-spacing:.5px;text-transform:uppercase;color:#8fa3b0;text-shadow:0 0 3px #000}
+/* heart view: labels in side columns joined to their structures; the axis of the beam at the bottom */
+.beam-leaders{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.beam-leaders line{stroke-width:1;opacity:.75}
+.beam-label::before{display:none}
+#heart-view>.beam-path{position:absolute;left:0;right:0;bottom:0;z-index:2;margin:0;padding:5px 9px 6px;white-space:normal;overflow:hidden;text-overflow:clip;max-height:3.6em;line-height:1.35;font:10px Consolas,monospace;color:#bfeee4;background:linear-gradient(180deg,rgba(8,14,19,0),rgba(8,14,19,.88) 30%);pointer-events:none}
+#heart-view>.beam-path[hidden]{display:none}
+body.image-only #heart-view>.beam-path{visibility:hidden}
+/* under each maneuver: what enters (+) or leaves (−) the beam in each direction, and after how much movement */
+.slider .next{display:flex;justify-content:space-between;gap:10px;min-height:15px;margin-top:1px}
+/* cabina: the sliders are narrow, so the two directions take a line each */
+body.cabina .slider .next{flex-direction:column;gap:0}
+body.cabina .slider .next button{flex:0 0 auto}
+.slider .next button{all:unset;box-sizing:border-box;flex:1 1 0;min-width:0;display:flex;gap:4px;align-items:baseline;font-size:9.5px;line-height:1.35;cursor:pointer;white-space:nowrap;overflow:hidden;border-radius:3px;padding:0 2px}
+.slider .next button:hover:not(:disabled),.slider .next button:focus-visible{background:#1a2a33;outline:1px solid #3d5661}
+.slider .next button:disabled{cursor:default}
+.slider .next .amt{color:#8ba0ad;font-family:Consolas,monospace;flex:0 0 auto}
+.slider .next .in{color:#7ff0dc;overflow:hidden;text-overflow:ellipsis}
+.slider .next .out{color:#ff9c7a;overflow:hidden;text-overflow:ellipsis}
+.slider .next .none{color:#5f7480}
+
+/* cockpit row (window buttons + learning modes): the modes and the progress stay on one line; when that line does not
+   fit beside the window buttons it goes under them as a whole (two rows at most, never three) */
+@media(min-width:1101px){
+body.cabina main>.course-bar{flex:1 1 auto}
+body.cabina main>.course-bar>.panel-tabs{flex:0 0 auto;flex-wrap:nowrap}
+}
+
+/* cabina: «Restablecer ventana» and «Barrido» in the free cell of the grid of maneuvers */
+.pose-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:flex-start;align-content:flex-start;justify-content:flex-end;padding-top:14px}
+.pose-actions button{font-size:10px;padding:4px 8px;white-space:nowrap}
