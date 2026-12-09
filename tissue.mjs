@@ -241,6 +241,12 @@ export class HeartMotion{
    this.rvDir=p.map(v=>v/n);this.tapse=.8;this.rvIn=.22;this.rvR0=.035;
    if(this.lv){const T=this.lv,c=landmarks.rvCentre||tv,d=[0,1,2].map(i=>c[i]-T.from[i]),u=d[0]*T.e1[0]+d[1]*T.e1[1]+d[2]*T.e1[2],v=d[0]*T.e2[0]+d[1]*T.e2[1]+d[2]*T.e2[2],m=Math.hypot(u,v)||1;T.rvU=u/m;T.rvV=v/m}}
  }
+ // Systolic function of each ventricle as a fraction of the calibrated normal heart (function laboratory, function-lab.mjs).
+ // `lv` scales the endocardial inward motion and the descent of the atrioventricular plane; `rv` the closing of the free wall
+ // and the descent of the tricuspid side, which is kept independent of the LV (the lateral tricuspid annulus descends
+ // longitudinal·(1 + tapse) of the long axis). Teaching model: one number per ventricle, no regional abnormalities.
+ setFunction({lv=1,rv=1}={}){const f=Math.max(.05,Math.min(1.3,lv)),r=Math.max(.05,Math.min(1.3,rv));this.fn={lv:f,rv:r};
+  this.longitudinal=.13*f;if(this.lv)this.lv.endo=.37*f;this.rvIn=.22*r;this.tapse=Math.max(-.9,1.8*r/f-1);return this}
  // RV free wall closing on the septum: current position → reference, in place on q. In the LV's cylindrical frame the RV
  // lies beyond the septal surface (the LV epicardial radius) on the RV side; distances from that surface were longer in
  // diastole by 1/(1 − κ), κ fading to nothing toward the septal insertions, the apex and above the base.

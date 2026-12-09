@@ -42,6 +42,8 @@ function solve(g,lo,hi){for(let i=0;i<80;i++){const m=(lo+hi)/2;if(g(m)-m>0)lo=m
 // size: 0…1 of the lesion's largest teaching size; pvr: key of PVR or a resistance index (WU·m²); patient: from patient.mjs.
 // hours (optional): hours of life; when given, the resistance follows the transitional curve (transition.mjs) and, with
 // closing=true, a ductus closes by itself at ductQuantile of the population (a healthy term newborn); the size is then the one at birth.
+// systolic blood pressure assumed for an age in years (model assumption, as in shuntState)
+export function systolicPressure(age){return lerpTable(ASSUME.systolicByAge,age)}
 export function shuntState({lesion,size=0,pvr='normal',patient,hours=null,closing=false,ductQuantile=.5}){
  const L=LESIONS[lesion];if(!L)throw Error(`Lesión sin modelo: ${lesion}`);
  const bsa=bsaHaycock(patient.weight,patient.height),k=bodyScale(patient),age=ageYears(patient);

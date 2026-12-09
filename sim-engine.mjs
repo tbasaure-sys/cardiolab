@@ -18,9 +18,11 @@ export function createSimEngine({workers=Math.max(1,Math.min(3,(navigator.hardwa
   if(m.type==='cxr'){const p=pending.get(m.id);if(p){pending.delete(m.id);p.resolve({variant:m.variant,normal:m.normal})}return}
   if(m.type==='lvVolume'){const p=pending.get(m.id);if(p){pending.delete(m.id);p.resolve(m.curve)}return}
   if(m.type==='views'){const p=pending.get(m.id);if(p){pending.delete(m.id);p.resolve(m.views)}return}
+  if(m.type==='functionTruth'){const p=pending.get(m.id);if(p){pending.delete(m.id);p.resolve(m.truth)}return}
+  if(m.type==='advect'){const p=pending.get(m.id);if(p){pending.delete(m.id);p.resolve(m.points)}return}
   if(m.type==='warp'){const p=pending.get(m.id);if(p){pending.delete(m.id);p.resolve(m.points)}return}
   if(m.type==='probe'){const p=pending.get(m.id);if(p){pending.delete(m.id);p.resolve(m.labels??m.label)}return}
-  if(m.type==='variant'||m.type==='fit'){const p=pending.get(m.id);if(p&&--p.left===0){pending.delete(m.id);p.resolve(m.info)}return}
+  if(m.type==='variant'||m.type==='fit'||m.type==='function'){const p=pending.get(m.id);if(p&&--p.left===0){pending.delete(m.id);p.resolve(m.info)}return}
   if(m.type==='frame'){w.busy=false;const p=pending.get(m.id);pending.delete(m.id);
    if(p?.resolve)p.resolve(m.frame);
    else if(m.key===key){frames.set(m.phaseIndex,m.frame);lastFrame={...m.frame,phaseIndex:m.phaseIndex,ms:m.ms};for(const f of listeners)f(lastFrame)}
@@ -60,6 +62,11 @@ export function createSimEngine({workers=Math.max(1,Math.min(3,(navigator.hardwa
  function setVariant(spec){variantSeq++;key='';frames=new Map();queue.length=0;const id=++seq;return new Promise(resolve=>{pending.set(id,{left:pool.length,resolve});for(const w of pool)w.postMessage({type:'variant',id,spec})})}
  // the patient's body by age (thorax-fit.bodyFor: thorax fit and thymus) in every worker; cached frames belong to the previous body
  function setBody(body){variantSeq++;key='';frames=new Map();queue.length=0;const id=++seq;return new Promise(resolve=>{pending.set(id,{left:pool.length,resolve});for(const w of pool)w.postMessage({type:'fit',id,body})})}
+ // function laboratory: how well each ventricle contracts (and the mitral regurgitation jet) in every worker; cached frames belong to the previous heart
+ function setFunction(spec){variantSeq++;key='';frames=new Map();queue.length=0;const id=++seq;return new Promise(resolve=>{pending.set(id,{left:pool.length,resolve});for(const w of pool)w.postMessage({type:'function',id,spec})})}
+ // what the model does with the current function, to compare with the user's measurements (bmode-worker.mjs)
+ function functionTruth({hr=params.hr,k=params.bodyScale,phases=40,rvPlane=null,fsPose=null}={}){return ready.then(()=>new Promise(resolve=>{const id=++seq;pending.set(id,{resolve});pool[pool.length-1].postMessage({type:'functionTruth',id,hr,k,phases,rvPlane,fsPose})}))}
+ function advect(points,from,to){return ready.then(()=>new Promise(resolve=>{const id=++seq;pending.set(id,{resolve});pool[0].postMessage({type:'advect',id,points,from,to})}))}
  function set(values){Object.assign(params,values)}
  // spectral Doppler: one cardiac cycle of spectral lines, computed on the last worker (never blocks the cine queue for long)
  function spectrum(spec){return ready.then(()=>new Promise(resolve=>{const id=++seq;pending.set(id,{resolve});pool[pool.length-1].postMessage({type:'spectrum',id,spec:{hr:params.hr,...spec}})}))}
@@ -73,5 +80,5 @@ export function createSimEngine({workers=Math.max(1,Math.min(3,(navigator.hardwa
  // AP chest projection of the current variant (cxr.mjs): silhouette, cardiothoracic ratio and the reference ratio
  function cxr(){return ready.then(()=>new Promise(resolve=>{const id=++seq;pending.set(id,{resolve});pool[pool.length-1].postMessage({type:'cxr',id})}))}
  function getViews(){return ready.then(()=>new Promise(resolve=>{const id=++seq;pending.set(id,{resolve});pool[0].postMessage({type:'views',id})}))}
- return {warp,lvVolume,cxr,mmode,debug:()=>({queue:queue.length,pending:pending.size,busy:pool.map(w=>w.busy),key:key.slice(-40),frames:frames.size}),ready,show,frameFor,renderOnce,setVariant,setBody,set,getViews,spectrum,probe,params,onFrame:f=>listeners.add(f),get landmarks(){return landmarks},get cached(){return frames.size},get failed(){return failed}};
+ return {setFunction,functionTruth,advect,warp,lvVolume,cxr,mmode,debug:()=>({queue:queue.length,pending:pending.size,busy:pool.map(w=>w.busy),key:key.slice(-40),frames:frames.size}),ready,show,frameFor,renderOnce,setVariant,setBody,set,getViews,spectrum,probe,params,onFrame:f=>listeners.add(f),get landmarks(){return landmarks},get cached(){return frames.size},get failed(){return failed}};
 }

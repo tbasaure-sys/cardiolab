@@ -162,6 +162,32 @@ export function buildViews(lm,obstruct=null){
  // patient's left); tilted further back, the left atrium with the pulmonary veins («cangrejo»)
  if(has('rpa','ascendingAorta')){const org=views.ssn.origin,axis=unit(sub(lm.ductAortic,lm.ascendingAorta)),d=unit(sub(lm.rpa,org)),n=unit(sub(axis,mul(d,dot(d,axis))));
   views.ssnSAX=poseAt(org,n,mid(lm.rpa,lm.rpaProximal),pLeft,.17);views.ssnSAX.meta={center:lm.rpaProximal,landmarks:{'Rama pulmonar derecha':lm.rpaProximal,'Arco aórtico':lm.archTop,...(lm.laCentre?{'Aurícula izquierda':lm.laCentre}:{})}}}
+ // ------------------------------------------------ views of the ASE 2024 protocol (Lopez et al., Table 9) not above
+ // suprasternal «crab» view: the short axis tilted inferiorly until the left atrium fills the picture with the right and
+ // the left pulmonary veins entering it at its two upper corners
+ if(views.ssnSAX&&has('pvLeft','pvRight','laCentre')){const org=views.ssnSAX.origin;
+  views.ssnCrab=poseAt(org,cross(sub(lm.pvRight,org),sub(lm.pvLeft,org)),lm.laCentre,pLeft,.17);
+  views.ssnCrab.meta={center:lm.laCentre,landmarks:{'Aurícula izquierda':lm.laCentre,'Venas pulmonares derechas':lm.pvRight,'Venas pulmonares izquierdas':lm.pvLeft}}}
+ // subcostal right anterior oblique (marker ≈ 2 o'clock): RV inflow and outflow in one cut, through the tricuspid valve,
+ // the body of the right ventricle and the pulmonary valve
+ if(has('rvCentre')){const org=views.sc4c.origin;
+  views.scRAO=poseAt(org,cross(sub(tv,org),sub(pv,org)),mid(tv,pv,lm.rvCentre),add(pLeft,mul(head,.6)),.19,85);
+  views.scRAO.meta={center:lm.rvCentre,landmarks:{'Válvula tricúspide':tv,'Válvula pulmonar':pv,'Ventrículo derecho':lm.rvCentre}}}
+ // subcostal left anterior oblique (marker ≈ 5 o'clock): the atrioventricular junction en face — a short-axis cut of the
+ // base of the heart through the two valve orifices
+ {const org=views.sc4c.origin,tgt=mid(mv,tv),d=unit(sub(tgt,org));
+  views.scLAO=poseAt(org,sub(long,mul(d,dot(d,long))),tgt,add(pLeft,mul(head,-.8)),.18,85);
+  views.scLAO.meta={center:tgt,landmarks:{'Válvula mitral':mv,'Válvula tricúspide':tv}}}
+ // right parasternal views: the contact to the right of the sternum with the least lung and bone in the way. In a patient
+ // they need the right lateral decubitus, which brings the heart under that window; the model keeps one posture.
+ if(has('svc','svcJunction','raCentre','rpa','pvRight')){
+  let best=null;for(let x=CHEST_X-.075;x<=CHEST_X-.03+1e-9;x+=.005)for(let z=-.01;z<=.09+1e-9;z+=.005){const org=surface(x,z),n=unit(cross(sub(lm.svc,org),sub(lm.ivcJunction,org))),cost=(o?o(org,lm.raCentre,n):0)+norm(sub(org,surface(CHEST_X-.045,.035)))*20;if(!best||cost<best.cost)best={cost,org,n}}
+  views.rpsSag=poseAt(best.org,best.n,mid(lm.raCentre,lm.asdSecundum),head,.17);views.rpsSag.blocked=best.cost;
+  views.rpsSag.meta={center:lm.raCentre,landmarks:{'Vena cava superior':lm.svcJunction,'Aurícula derecha':lm.raCentre,'Septo interauricular':lm.asdSecundum}};
+  // transverse, higher: the right pulmonary artery along its length with the right upper pulmonary vein beneath it
+  let b2=null;for(let x=CHEST_X-.075;x<=CHEST_X-.03+1e-9;x+=.005)for(let z=.02;z<=.07+1e-9;z+=.005){const org=surface(x,z),n=unit(cross(sub(lm.rpa,org),sub(lm.rpaProximal,org))),cost=(o?o(org,lm.rpa,n):0)+norm(sub(org,surface(CHEST_X-.045,.06)))*20;if(!b2||cost<b2.cost)b2={cost,org,n}}
+  views.rpsTrans=poseAt(b2.org,b2.n,mid(lm.rpa,lm.pvRight),pLeft,.16);views.rpsTrans.blocked=b2.cost;
+  views.rpsTrans.meta={center:lm.rpa,landmarks:{'Rama pulmonar derecha':lm.rpa,'Venas pulmonares derechas':lm.pvRight,'Vena cava superior':lm.svc}}}
  // depth: no deeper than the heart and great vessels reach in the fan, plus a margin (the heart fills the sector)
  if(o?.reach)for(const v of Object.values(views))v.depth=Math.min(v.depth,Math.max(.06,Math.round((o.reach(v)+.012)*1000)/1000));
  // landmarks and centre are used for scoring: keep them on the ideal plane itself (project the near ones, drop far ones)
@@ -175,7 +201,7 @@ export function buildViews(lm,obstruct=null){
 
 // version of the view definitions: bump when buildViews changes, then regenerate assets/views.json (tools/build-views.mjs);
 // tests/views.test.mjs fails when the precomputed file no longer matches the computation
-export const VIEWS_VERSION=3;
+export const VIEWS_VERSION=4;
 export const VIEW_INFO={
  plax:{name:'Paraesternal eje largo',short:'PLAX',window:'plax',clock:'10–11',goal:'VI, septo, raíz aórtica, válvula mitral y AI en un mismo corte; ápex a la izquierda de la pantalla y aorta a la derecha.',checks:['Septo y pared posterior casi horizontales y paralelos','Válvula aórtica y mitral visibles a la vez','El ápex no se ve (es normal)'],pitfall:'Si el VI se ve redondo o el septo muy inclinado, estás oblicuo: rota o inclina, no te conformes.'},
  psaxAV:{name:'Paraesternal eje corto · válvula aórtica',short:'PSAX-VA',window:'psax',clock:'1–2',goal:'La válvula aórtica en corte transversal (la «Y» de Mercedes) rodeada por AD, VD, tracto de salida y arteria pulmonar.',checks:['Tres velos aórticos visibles','Tricúspide a la izquierda y pulmonar a la derecha de la pantalla'],pitfall:'Una aorta ovalada indica que el plano está oblicuo al anillo.'},
@@ -198,7 +224,10 @@ export const VIEW_INFO={
  scLVOT:{name:'Subcostal · salida del VI',short:'SC-TSVI',window:'subcostal',clock:'3',goal:'La subcostal cuatro cámaras inclinada hacia anterior: tracto de salida del VI y válvula aórtica.',checks:['Válvula aórtica y tracto de salida del VI','Las cámaras posteriores pasan a segundo plano'],pitfall:'Es un paso del barrido coronal subcostal: de posterior (aurículas) a anterior (salidas ventriculares).'},
  scRVOT:{name:'Subcostal eje corto · salida del VD',short:'SC-TSVD',window:'subcostal',clock:'12–1',goal:'Desde el eje corto subcostal, inclinando hacia la izquierda del paciente: infundíbulo, válvula pulmonar y tronco.',checks:['Válvula pulmonar','Infundíbulo del VD'],pitfall:'En lactantes con mala ventana paraesternal, el tracto de salida del VD se ve bien desde aquí.'},
  scBicaval:{name:'Subcostal · bicava',short:'SC-BICAVA',window:'subcostal',clock:'12–1',goal:'Desde el eje corto subcostal, inclinando hacia la derecha: la vena cava superior y la inferior entrando en la AD, con el septo interauricular.',checks:['Vena cava superior entrando en la AD','Septo interauricular a lo largo'],pitfall:'Es la vista de la porción superior del septo (seno venoso, no simulado en este atlas).'},
- ssnSAX:{name:'Supraesternal eje corto',short:'SSN-EC',window:'ssn',clock:'3',goal:'Desde el eje largo del arco, rota 90°: la aorta en corte transversal y la rama pulmonar derecha por debajo; más hacia posterior, la AI con las venas pulmonares.',checks:['Aorta en corte transversal (círculo) arriba','Rama pulmonar derecha a lo largo, por debajo'],pitfall:'En el atlas las venas pulmonares son parciales: el «cangrejo» completo no se puede reproducir.'}
+ ssnSAX:{name:'Supraesternal eje corto',short:'SSN-EC',window:'ssn',clock:'3',goal:'Desde el eje largo del arco, rota 90°: la aorta en corte transversal y la rama pulmonar derecha por debajo; más hacia posterior, la AI con las venas pulmonares.',checks:['Aorta en corte transversal (círculo) arriba','Rama pulmonar derecha a lo largo, por debajo'],pitfall:'En el atlas las venas pulmonares son parciales: el «cangrejo» completo no se puede reproducir.'},
+ ssnCrab:{name:'Supraesternal · venas pulmonares («cangrejo»)',short:'SSN-VP',window:'ssn',clock:'3',goal:'Desde el eje corto supraesternal, inclina hacia abajo y atrás: la AI llena la imagen y las venas pulmonares derechas e izquierdas entran por sus dos lados, por debajo de la rama pulmonar derecha.',checks:['Aurícula izquierda con venas pulmonares entrando por ambos lados','La rama pulmonar derecha queda por encima de la aurícula izquierda'],pitfall:'No confundas la vena pulmonar media derecha con la superior, ni la orejuela izquierda con la vena superior izquierda (guía ASE 2024).'},
+ scRAO:{name:'Subcostal oblicua anterior derecha',short:'SC-OAD',window:'subcostal',clock:'2',goal:'Desde la subcostal coronal, rota en sentido antihorario: la entrada y la salida del VD en un mismo corte (tricúspide, cuerpo del VD, infundíbulo y válvula pulmonar).',checks:['Válvula tricúspide y válvula pulmonar en el mismo corte','El infundíbulo sube desde el VD hacia la válvula pulmonar'],pitfall:'Es la vista del septo conal: en la tetralogía de Fallot muestra su desviación anterosuperior.'},
+ scLAO:{name:'Subcostal oblicua anterior izquierda',short:'SC-OAI',window:'subcostal',clock:'5',goal:'Desde la subcostal coronal, rota en sentido horario: la unión auriculoventricular de frente, con los orificios tricuspídeo y mitral lado a lado.',checks:['Los dos orificios auriculoventriculares a la vez','Ambas aurículas por encima de sus válvulas'],pitfall:'En un canal auriculoventricular esta vista muestra la válvula común de frente.'},
 };
 
 // ---------------------------------------------------------------- scoring
@@ -225,7 +254,10 @@ export const VIEW_CARD={
  scLVOT:{probe:'Desde la subcostal 4C, inclina el haz hacia anterior; el marcador sigue a las 3 h.',shows:['Tracto de salida del VI','válvula aórtica','aorta ascendente']},
  scRVOT:{probe:'Desde el eje corto subcostal (marcador hacia la cabeza), inclina el haz hacia la izquierda del paciente.',shows:['Infundíbulo del VD','válvula pulmonar','tronco pulmonar']},
  scBicaval:{probe:'Desde el eje corto subcostal (marcador hacia la cabeza), inclina el haz hacia la derecha del paciente.',shows:['Vena cava inferior','vena cava superior','AD','septo interauricular']},
- ssnSAX:{probe:'Desde el eje largo supraesternal, rota 90° en sentido horario (marcador hacia la izquierda del paciente).',shows:['Aorta en corte transversal','rama pulmonar derecha','AI y venas pulmonares al inclinar hacia posterior']}
+ ssnSAX:{probe:'Desde el eje largo supraesternal, rota 90° en sentido horario (marcador hacia la izquierda del paciente).',shows:['Aorta en corte transversal','rama pulmonar derecha','AI y venas pulmonares al inclinar hacia posterior']},
+ ssnCrab:{probe:'Horquilla supraesternal, marcador a la izquierda del paciente (3 h); desde el eje corto, inclina el haz hacia abajo y atrás.',shows:['Aurícula izquierda','venas pulmonares derechas e izquierdas','rama pulmonar derecha por encima','aorta en corte transversal']},
+ scRAO:{probe:'Bajo el xifoides; desde la subcostal coronal, rota en sentido antihorario (marcador hacia las 2 h).',shows:['Aurícula derecha','válvula tricúspide','VD','infundíbulo','válvula pulmonar','tronco pulmonar','válvula aórtica de frente']},
+ scLAO:{probe:'Bajo el xifoides; desde la subcostal coronal, rota en sentido horario (marcador hacia las 5 h).',shows:['Orificio tricuspídeo','orificio mitral','septo interauricular','ambas aurículas']},
 };
 // Guided sweeps: one window, one dominant maneuver repeated, structures entering and leaving the plane in order.
 export const SWEEPS=[
