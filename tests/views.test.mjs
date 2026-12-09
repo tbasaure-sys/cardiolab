@@ -18,14 +18,30 @@ test('landmarks derived from the volume: venae cavae, pulmonary veins, coronary 
  assert.ok(lm.descendingAorta[1]>lm.laCentre[1],'descending aorta behind the LA');
 });
 
-test('22 standard views, each with its card and its own nearest view',()=>{
- assert.equal(Object.keys(views).length,22);
- for(const [id,t] of Object.entries(views)){assert.ok(VIEW_INFO[id]&&VIEW_CARD[id],id);const n=nearestView(t,views);assert.equal(n?.id,id,id);assert.ok(n.score>=75,`${id} ${n.score}`)}
+// right parasternal planes (ASE 2024, Table 9): computed so the plane can be shown in 3D, but in the single posture of the
+// model lung and bone cover that window (a patient is turned onto the right side); they are not teaching views
+const POSTURE=['rpsSag','rpsTrans'],standard=()=>Object.entries(views).filter(([id])=>!POSTURE.includes(id));
+test('25 standard views, each with its card and its own nearest view',()=>{
+ assert.equal(standard().length,25);for(const id of POSTURE)assert.ok(views[id]&&!VIEW_INFO[id],id);
+ for(const [id,t] of standard()){assert.ok(VIEW_INFO[id]&&VIEW_CARD[id],id);const n=nearestView(t,views);assert.equal(n?.id,id,id);assert.ok(n.score>=75,`${id} ${n.score}`)}
 });
 
 test('every view looks through an open window (not across lung or bone)',()=>{
  const blocked=p=>{let n=0;const sec=p.sector*Math.PI/180;for(let j=0;j<41;j++){const th=-sec/2+sec*(j+.5)/41,b=[0,1,2].map(i=>Math.cos(th)*p.d[i]+Math.sin(th)*p.u[i]);for(let r=.003;r<p.depth*.7;r+=.001){const l=tissue.tissueAt(...[0,1,2].map(i=>p.origin[i]+b[i]*r));if(l===LABEL.LUNG||l===LABEL.BONE){n++;break}}}return n/41};
- for(const [id,t] of Object.entries(views))assert.ok(blocked(t)<=.7,`${id} ${blocked(t).toFixed(2)}`);
+ for(const [id,t] of standard())assert.ok(blocked(t)<=.7,`${id} ${blocked(t).toFixed(2)}`);
+ // and the right parasternal planes are honestly reported as covered
+ for(const id of POSTURE){assert.ok(blocked(views[id])>.7,`${id} is open?`);assert.ok(views[id].blocked>5,id)}
+});
+
+test('views of the ASE 2024 protocol added to the set: marker and content',()=>{
+ const c=id=>markerClock(views[id].u),on=(id,p,tol=.012)=>Math.abs(p.reduce((s,x,i)=>s+(x-views[id].origin[i])*views[id].n[i],0))<tol,lm=tissue.landmarks;
+ assert.ok(Math.abs(c('ssnCrab')-3)<=.6,'crab view: marker to the patient\'s left');assert.ok(c('scRAO')>=1.5&&c('scRAO')<=3.5,'RAO: marker toward 2 o\'clock');assert.ok(c('scLAO')>=4.5&&c('scLAO')<=6.5,'LAO: marker toward 5 o\'clock');
+ // crab: the plane holds the left atrium and the pulmonary veins of both sides
+ for(const k of ['laCentre','pvLeft','pvRight'])assert.ok(on('ssnCrab',lm[k]),'crab plane through '+k);
+ // RAO: tricuspid and pulmonary valves in one cut; LAO: both atrioventricular valves
+ assert.ok(on('scRAO',lm.tricuspidValve)&&on('scRAO',lm.pulmonaryValve));assert.ok(on('scLAO',lm.mitralValve,.02)&&on('scLAO',lm.tricuspidValve,.02));
+ // same contact as the reference view of the window
+ for(let i=0;i<3;i++){assert.equal(views.ssnCrab.origin[i],views.ssnSAX.origin[i]);assert.equal(views.scRAO.origin[i],views.sc4c.origin[i]);assert.equal(views.scLAO.origin[i],views.sc4c.origin[i])}
 });
 
 test('marker positions follow the window conventions',()=>{

@@ -29,6 +29,7 @@ import {HeartMotion,gunzip} from './tissue.mjs';
 import {mountBeamMap} from './beam-map.mjs';
 import {mountCabina} from './cabina.mjs';
 import {mountProbeGuide} from './probe-guide.mjs';
+import {mountProtocol} from './protocol-panel.mjs';
 import {mountTour} from './tour.mjs';
 import {buildValves,sliceValves} from './valves.mjs';
 import {createSketch} from './sketch.mjs';
@@ -169,7 +170,7 @@ function accept(msg){
   busy=false;if(msg.type==='error'){status('No se pudo calcular el corte: '+msg.message,true);dispatch();return}
   if(msg.id===revision){if(active&&JSON.stringify(active.pose)!==JSON.stringify(msg.pose)){crosshair=null;display.points=[];if(pixelAsk){pixelAsk=null;PX.hidden=true}}active=msg;active.visible=msg.cuts.filter(c=>visibleCut(c,msg.pose));active.elapsed=performance.now()-latestRequestedAt;latencies.push(active.elapsed);if(latencies.length>100)latencies.shift();
     if(selected&&!active.visible.some(c=>c.id===selected)){selected=null;crosshair=null}
-    beam?.update(active,selected);beam?.track(msg.pose,scanYSign(msg.state.preset,pediatricDisplay));updateViewCard();showBeamPath();guide?.update(msg.pose,msg.state);
+    beam?.update(active,selected);beam?.track(msg.pose,scanYSign(msg.state.preset,pediatricDisplay));updateViewCard();showBeamPath();guide?.update(msg.pose,msg.state);if(openPanel==='protocol')protocol?.update();
     for(const v of views)updateView(v,msg.pose);renderScan();renderStructures();$('latency').textContent=`${Math.round(active.elapsed)} ms`;
     status(frozen?'Plano congelado':(sweeping?'Barrido de sonda':'Vistas sincronizadas'));$('marker-clock').textContent=`Marcador ${Math.round(markerClock(msg.pose.u))||12} h`;coach?.update();$('depth-readout').textContent=realEcho()?'Vídeo':cmText(msg.pose.depth);
     tutor?.observe(teachingSnapshot());references?.update({...teachingSnapshot(),frozen});
@@ -618,6 +619,9 @@ const LESION_AT={asd2:'asdSecundum',asd1:'asdPrimum',vsdpm:'vsdPerimembranous',v
 // what the view shows). Both stay hidden while the answer is being tested (heart hidden, or «Leer la imagen» open).
 async function goToView(id,animate=true){const t=simViews?.[id];if(!t||!ready||imageOnly)return;const {solveState}=await import('./views.mjs');
  const sol=solveState(t,PRESET_OF_WINDOW[VIEW_INFO[id].window]);applyState({...sol.state,mode:state.mode,depth:physical(t.depth)},{animate});status(`${VIEW_INFO[id].name} · ${VIEW_CARD[id]?.probe||''}`)}
+// a plane that is not a teaching view (right parasternal: covered in the posture of the model): from whichever window reaches it best
+async function goToPose(t,label=''){if(!t||!ready||imageOnly)return;const {solveState}=await import('./views.mjs');let best=null;for(const pr of Object.values(PRESET_OF_WINDOW)){const sol=solveState(t,pr);if(!best||sol.cost<best.cost)best={...sol,preset:pr}}
+ applyState({...best.state,preset:best.preset,mode:state.mode,depth:physical(t.depth)},{animate:true});if(label)status(label)}
 function updateViewCard(){const el=$('view-card'),hide=imageOnly||openPanel==='drills'||(openPanel==='lessons'&&!!lessonPanel?.run); // during a lesson the panel names the view
  planeMap?.setEnabled(!hide&&$('plane-map').checked);
  const near=!hide&&active&&simViews?nearestView(active.pose,simViews):null;planeMap?.setCurrent(near?.score>=55?near.id:null);
@@ -645,12 +649,12 @@ addEventListener('hashchange',()=>applyLink(parseLink(location.hash)));
 // ---------------------------------------------------------------- theme: dark (default) or light chrome; the images stay on black
 {const THEME_KEY='cardiolab.theme.v1',b=$('theme-toggle'),sync=()=>{const light=document.documentElement.dataset.theme==='light';b.textContent=light?'Tema: claro':'Tema: oscuro';b.setAttribute('aria-pressed',String(light))};
  b.onclick=()=>{const light=document.documentElement.dataset.theme!=='light';if(light)document.documentElement.dataset.theme='light';else delete document.documentElement.dataset.theme;try{localStorage.setItem(THEME_KEY,light?'light':'dark')}catch{}sync()};sync()}
-const panels={lessons:$('lessons'),coach:$('coach'),drills:$('drills'),chd:$('chd'),physics:$('physics')};let drills=null,physics=null;let openPanel=null;
+const panels={lessons:$('lessons'),coach:$('coach'),drills:$('drills'),chd:$('chd'),physics:$('physics'),protocol:$('protocol')};let drills=null,physics=null,protocol=null;let openPanel=null;
 function showPanel(name){
  if(name!=='course'&&!$('tutor').hidden)$('course-toggle').click();
  for(const [k,el] of Object.entries(panels)){const on=k===name&&openPanel!==name;el.hidden=!on;$('tab-'+k).classList.toggle('active',on);$('tab-'+k).setAttribute('aria-expanded',String(on))}
  const leaving=openPanel;openPanel=name==='course'||openPanel===name?null:name;
- if(leaving==='coach'&&openPanel!=='coach')coach?.stop();if(leaving==='drills'&&openPanel!=='drills')drills?.stop();if(leaving==='chd'&&openPanel!=='chd')chd?.leave();if(openPanel==='chd')chd?.enter();if(leaving==='lessons'&&openPanel!=='lessons')lessonPanel?.leave();if(leaving==='physics'&&openPanel!=='physics')physics?.leave();if(openPanel==='physics')physics?.enter();
+ if(leaving==='coach'&&openPanel!=='coach')coach?.stop();if(leaving==='drills'&&openPanel!=='drills')drills?.stop();if(leaving==='chd'&&openPanel!=='chd')chd?.leave();if(openPanel==='chd')chd?.enter();if(leaving==='lessons'&&openPanel!=='lessons')lessonPanel?.leave();if(leaving==='physics'&&openPanel!=='physics')physics?.leave();if(openPanel==='physics')physics?.enter();if(openPanel==='protocol')protocol?.enter();
  if(!openPanel)setLink(null);
  $('practice-shell').classList.toggle('with-tutor',!!openPanel||!$('tutor').hidden);$('practice-shell').classList.toggle('with-drills',openPanel==='drills');updateViewCard();
 }
@@ -712,6 +716,7 @@ engine.ready.then(async()=>{
  const ySign=w=>scanYSign(PRESET_OF_WINDOW[w]||'plax',pediatricDisplay);
  coach=mountCoach({...common,host:$('coach'),setTarget:setTargetPose,ySign,imageOnly:setImageOnly});
  drills=mountDrills({...common,host:$('drills'),ySign,setTgc:setTgcAll,visible:()=>openPanel==='drills'});
+ protocol=mountProtocol({host:$('protocol'),views:()=>simViews,meshes:meshes.filter(m=>m.kind==='heart').map(m=>({name:m.name,positions:m.positions,indices:m.indices})),go:id=>goToView(id),goPose:goToPose,state:()=>({...state}),contents:()=>beam?.contents(),status:text=>status(text)});
  chd=mountCHD({...common,host:$('chd'),study:()=>study,exam:()=>exam,onVariant:(spec,reveal)=>{chdVariantKey=spec.id+JSON.stringify(spec.params||{});setLesionMarker(reveal?lesionPosition(spec.id):null);requestSim(false);requestSpectrum()},colorOnLesion:id=>focusColorOn(lesionPosition(id)),cwOnLesion:id=>cwOnLesion(id)});
  planeMap=mountPlaneMap({view:views[1],targets:simViews,info:VIEW_INFO,onGo:goToView,core:['plax','psaxAV','psaxMV','psaxPM','a4c','a5c','a2c','a3c','sc4c','scSAX','ssn']});
  study=mountStudy({onRoute:setLink,copyLink,bedsideFigure:$('bedside-figure'),host:chd.host,figure:$('study-figure'),engine,views:simViews,landmarks:()=>engine.landmarks,patient:()=>patient,ySign:w=>scanYSign(w,pediatricDisplay),freq:()=>display.freq,bodyScale:()=>BODY.k,

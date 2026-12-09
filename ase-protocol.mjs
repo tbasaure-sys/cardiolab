@@ -1,0 +1,89 @@
+// The standard views of a comprehensive paediatric transthoracic echocardiogram, in the order and with the probe positions
+// of the ASE 2024 guideline (Lopez et al., J Am Soc Echocardiogr 2024;37:119-70 — Tables 8 and 9 and the segmental
+// sections; source «ase2024» in lessons/sources.json). The wording here is a summary in Spanish written for this simulator,
+// not a copy of the tables. Each entry says which simulated view shows it (sim), which further steps of its sweep exist
+// (more), and — when the atlas or the single posture of the model cannot show it — why (status, note).
+// Clock: 12 = head, 3 = patient's left, 6 = feet, 9 = patient's right, as in the guideline.
+export const ASE_SOURCE='ase2024';
+const SUP='Decúbito supino; rodillas flexionadas en niños mayores para relajar el abdomen',LLD='Decúbito lateral izquierdo, brazo izquierdo arriba',RLD='Decúbito lateral derecho, brazo derecho arriba',NECK='Decúbito supino con el cuello extendido (un rollo bajo los hombros)';
+export const ASE_VIEWS=[
+ {id:'sc-situs',group:'Subcostal',name:'Subcostal coronal · situs',position:SUP,probe:'Abdomen, entre el xifoides y el ombligo',clock:3,reference:'Corte transversal del abdomen alto: VCI, aorta descendente, columna, hígado y estómago.',
+  utility:['Situs visceral abdominal','Posición relativa de la VCI, la aorta descendente, la columna, el hígado y el estómago'],protocol:['2D + color: corte transversal de VCI, aorta, columna, hígado y estómago','Barrido 2D + color: venas hepáticas → VCI → AD'],
+  sim:null,status:'no',note:'El atlas no incluye las vísceras abdominales: bajo el diafragma solo está el hígado, sin aorta ni cava abdominales, estómago ni columna.'},
+ {id:'sc-ivc',group:'Subcostal',name:'Subcostal sagital · VCI y aorta descendente',position:SUP,probe:'Abdomen, entre el xifoides y el ombligo',clock:12,reference:'La VCI a lo largo entrando en la AD; a su izquierda, la aorta abdominal.',
+  utility:['Conexión del segmento hepático de la VCI con la AD','Una ácigos o hemiácigos prominente obliga a pensar en interrupción de la VCI','Pulsatilidad y flujo de la aorta abdominal con color y PW'],protocol:['2D + color: VCI','2D + color: aorta abdominal','PW: aorta abdominal bajo el diafragma'],
+  sim:'scSAX',status:'parcial',note:'Se ve la VCI entrando en la AD; la aorta abdominal no está en el atlas, así que su Doppler no se puede practicar.'},
+ {id:'sc-coronal',group:'Subcostal',name:'Subcostal coronal (eje largo)',position:SUP,probe:'Bajo el xifoides',clock:3,reference:'Las cuatro cámaras desde abajo, con el septo interauricular perpendicular al haz.',
+  utility:['Seno coronario','Septo interauricular (la mejor incidencia: perpendicular al haz)','Conexiones auriculoventriculares','Tractos de salida del VI y del VD','Septo muscular anterior','Conexiones ventriculoarteriales'],protocol:['Barrido 2D + color: de la VCI al tracto de salida del VD','Barrido enfocado 2D + color con Nyquist bajo: septo interauricular'],
+  sim:'sc4c',more:['scLVOT'],status:'si'},
+ {id:'sc-sagittal',group:'Subcostal',name:'Subcostal sagital (eje corto)',position:SUP,probe:'Bajo el xifoides',clock:6,reference:'Bicava: la VCS y la VCI entrando en la AD, con el septo interauricular.',
+  utility:['VCS y VCI','Vena pulmonar superior derecha, que pasa bajo la rama pulmonar derecha y detrás de la VCS','Septo interauricular','Tractos de salida del VI y del VD','Septo interventricular','VI en corte transversal'],protocol:['Barrido 2D + color: de la bicava al ápex del VI','Barrido enfocado con Nyquist bajo: septo interauricular','2D + color: vena pulmonar superior derecha','2D + color ± PW ± CW: tracto de salida del VD'],
+  sim:'scBicaval',more:['scSAX','scRVOT'],status:'si'},
+ {id:'sc-rao',group:'Subcostal',name:'Subcostal oblicua anterior derecha',position:SUP,probe:'Bajo el xifoides',clock:2,reference:'Entrada y salida del VD en un mismo corte.',
+  utility:['Entrada y salida del VD a la vez, con la válvula aórtica de frente','Tetralogía de Fallot: grado de desviación anterosuperior del septo conal','CIV perimembranosa: zona de continuidad fibrosa entre tricúspide y aórtica'],protocol:['2D + color: entrada y salida del VD'],
+  sim:'scRAO',status:'si'},
+ {id:'sc-lao',group:'Subcostal',name:'Subcostal oblicua anterior izquierda',position:SUP,probe:'Bajo el xifoides',clock:5,reference:'La unión auriculoventricular de frente.',
+  utility:['Septo interauricular','Ambas válvulas auriculoventriculares de frente','Canal auriculoventricular: la válvula común de frente'],protocol:['Barrido 2D + color: septo interauricular','2D + color: tricúspide y mitral de frente'],
+  sim:'scLAO',status:'si'},
+ {id:'a4c',group:'Apical',name:'Apical cuatro cámaras',position:LLD,probe:'Lateral, sobre el ápex',clock:3,reference:'Las cuatro cámaras a la vez, con la tricúspide y la mitral en la cruz del corazón.',
+  utility:['Tricúspide: morfología, función y flujo','Presión sistólica del VD por el gradiente de la insuficiencia tricuspídea','Mitral: morfología, función y flujo','Septo interventricular','Tamaño del VI y función sistólica y diastólica','Tamaño de la AI','Al menos una vena pulmonar derecha o izquierda entrando en la AI (no distingue la superior de la inferior)'],
+  protocol:['2D + color: tricúspide; PW + CW ± Doppler tisular','CW: insuficiencia tricuspídea si existe','2D + color: mitral; PW + CW + Doppler tisular','Barrido 2D + color: del seno coronario al tracto de salida del VD','Barrido con Nyquist bajo: septo interventricular','Clip enfocado: AI y VI','Color + PW: una vena pulmonar derecha','TAPSE'],
+  measure:['Diámetros de los anillos tricuspídeo y mitral','Área telesistólica de la AI','Área y longitud del VI en telediástole y telesístole','Longitud epicárdica telediastólica del VI','Área del VD en telediástole y telesístole'],
+  sim:'a4c',more:['a4cCS','a5c'],status:'si'},
+ {id:'a2c',group:'Apical',name:'Apical dos cámaras',position:LLD,probe:'Lateral, sobre el ápex',clock:2,reference:'Solo el VI y la AI.',
+  utility:['Función sistólica del VI (segundo plano del método de discos)'],protocol:['2D: AI y VI','2D + color: mitral'],measure:['Área telesistólica de la AI','Área y longitud del VI en telediástole y telesístole'],
+  sim:'a2c',status:'si'},
+ {id:'a3c',group:'Apical',name:'Apical tres cámaras (eje largo)',position:LLD,probe:'Lateral, sobre el ápex',clock:11,reference:'VI, AI y tracto de salida con la válvula aórtica.',
+  utility:['Continuidad fibrosa mitroaórtica','Tracto de salida del VI y aorta proximal','Válvula aórtica: morfología, función y flujo','Gradiente del tracto de salida y de la válvula aórtica si está elevado'],protocol:['2D + color: tracto de salida del VI, válvula aórtica y aorta proximal','PW + CW de los mismos'],
+  sim:'a3c',status:'si'},
+ {id:'a4c-rv',group:'Apical',name:'Apical centrada en el VD',position:LLD,probe:'Sobre el ápex, algo más medial para centrar el VD',clock:3,reference:'La cuatro cámaras con el VD en el centro, pared libre y ápex completos.',
+  utility:['Tamaño y función sistólica del VD'],protocol:['Clip enfocado: AD y VD'],measure:['Área del VD en telediástole y telesístole (cambio fraccional de área)','TAPSE'],
+  sim:'a4cRV',status:'si'},
+ {id:'plax',group:'Paraesternal',name:'Paraesternal eje largo',position:LLD,probe:'A mitad del borde esternal izquierdo',clock:10,reference:'Eje largo del VI con el ápex a la izquierda de la pantalla y la aorta proximal a lo largo.',
+  utility:['Continuidad fibrosa mitroaórtica','Mitral y aórtica: morfología y función','Origen de la coronaria derecha','Con el barrido, la tricúspide: morfología, función, flujo y presión del VD','Con el barrido, la válvula pulmonar: morfología, función, flujo y gradiente si está elevado'],
+  protocol:['Barrido 2D + color: referencia → tricúspide → referencia → pulmonar','Barrido color enfocado: septo interventricular','2D + color: mitral, aórtica, tricúspide y pulmonar','CW: insuficiencia tricuspídea si existe','PW + CW: válvula pulmonar'],
+  measure:['Anillo aórtico, raíz, unión sinotubular y aorta ascendente','Anillos mitral y tricuspídeo','Anillo pulmonar y tronco pulmonar'],
+  sim:'plax',more:['plaxRVIn','plaxRVOut'],status:'si'},
+ {id:'psax',group:'Paraesternal',name:'Paraesternal eje corto',position:LLD,probe:'A mitad del borde esternal izquierdo (las venas pulmonares pueden verse mejor desde más arriba)',clock:2,reference:'La válvula aórtica en corte transversal, con la AD a la derecha, el VD por delante, el tronco pulmonar a la izquierda y la AI por detrás.',
+  utility:['Válvula aórtica y mitral: morfología','Septo interventricular','Tamaño y función sistólica del VI','Origen y bifurcación de la coronaria izquierda; origen de la derecha','Tricúspide y presión del VD','Válvula pulmonar, tronco y ramas proximales'],
+  protocol:['Barrido 2D + color: de la válvula aórtica al ápex y vuelta, hasta el tronco y las ramas pulmonares','Coronarias con imagen y color a la vez','PW + CW: válvula pulmonar, tronco y ramas proximales','2D y modo M: VI a la altura de los músculos papilares'],
+  measure:['Áreas del VI en telediástole y telesístole; área epicárdica telediastólica','Modo M: diámetros telediastólico y telesistólico; septo y pared posterior en diástole','Anillo pulmonar, tronco y ramas proximales','Tronco coronario izquierdo, descendente anterior proximal y coronaria derecha proximal'],
+  sim:'psaxAV',more:['psaxMV','psaxPM','psaxApex','psaxBranch'],status:'si'},
+ {id:'ductal',group:'Paraesternal',name:'Paraesternal izquierda alta sagital (ductal)',position:LLD,probe:'Borde esternal izquierdo, alto',clock:12,reference:'De derecha a izquierda: aorta ascendente, tronco pulmonar, rama izquierda proximal y aorta descendente.',
+  utility:['Aorta ascendente','Excluir un ductus arterioso persistente (entre la rama izquierda proximal y la aorta descendente)','Morfología y flujo del ductus si existe','Flujo en la aorta descendente proximal; istmo y coartación si no hay ventana supraesternal'],protocol:['Barrido 2D + color: aorta ascendente → tronco pulmonar → rama izquierda y arco → ductus si existe → aorta descendente','PW + CW: ductus si existe'],
+  sim:'ductal',more:['psaxBranch'],status:'si'},
+ {id:'ssn-long',group:'Supraesternal',name:'Supraesternal eje largo',position:NECK,probe:'Horquilla supraesternal',clock:12,reference:'El arco aórtico y sus ramas.',
+  utility:['Arco aórtico y origen del tronco braquiocefálico, la carótida izquierda y la subclavia izquierda','Flujo a lo largo del arco y de la aorta descendente proximal'],protocol:['2D + color: arco y ramas','PW + CW: arco transverso distal, istmo y aorta descendente proximal'],measure:['Arco transverso proximal y distal','Istmo aórtico'],
+  sim:'ssn',status:'si'},
+ {id:'ssn-short',group:'Supraesternal',name:'Supraesternal eje corto',position:NECK,probe:'Horquilla supraesternal',clock:3,reference:'La aorta ascendente en corte transversal con la VCS a su derecha, la vena innominada por delante y la rama pulmonar derecha por detrás.',
+  utility:['Primera rama del arco (tronco braquiocefálico) y su bifurcación: lateralidad del arco','Carótida y subclavia izquierdas como segunda y tercera ramas','Borde izquierdo de la vena innominada: excluir VCS izquierda o drenaje venoso pulmonar anómalo','Inclinando hacia abajo, dos venas pulmonares derechas y dos izquierdas entrando en la AI («cangrejo»)'],
+  protocol:['Barrido 2D + color hacia arriba: de la aorta ascendente a la bifurcación de la primera rama','Barrido 2D + color: lado izquierdo de la vena innominada','Clip 2D + color ± PW: venas pulmonares («cangrejo»)'],
+  sim:'ssnSAX',more:['ssnCrab'],status:'parcial',note:'La vena innominada no está en el atlas y los pulmones estrechan el sector.'},
+ {id:'rps-sag',group:'Paraesternal derecha',name:'Paraesternal derecha sagital',position:RLD,probe:'Borde esternal derecho',clock:12,reference:'Bicava: la VCS y la VCI entrando en la AD, con el septo interauricular casi perpendicular al haz.',
+  utility:['Flujo de la VCS y la VCI hacia la AD','Septo interauricular; excluir una comunicación tipo seno venoso superior','Venas pulmonares derechas entrando en la AI','Flujo aórtico si hay estenosis subvalvular, valvular o supravalvular'],protocol:['2D + color: VCS, VCI y septo interauricular'],
+  sim:'rpsSag',alt:'scBicaval',status:'postura',note:'Esta ventana se abre al girar al paciente sobre su lado derecho. El modelo tiene una sola postura y aquí el pulmón y el hueso la cubren: el plano se puede ver en el corazón 3D, pero la imagen eco sale en sombra. La misma anatomía se ve en la bicava subcostal.'},
+ {id:'rps-trans',group:'Paraesternal derecha',name:'Paraesternal derecha transversa',position:RLD,probe:'Borde esternal derecho, alto',clock:3,reference:'La rama pulmonar derecha a lo largo con la vena pulmonar superior derecha por debajo.',
+  utility:['Vena pulmonar superior derecha entrando en la AI por debajo de la rama pulmonar derecha'],protocol:['2D + color: vena pulmonar superior derecha entrando en la AI'],
+  sim:'rpsTrans',alt:'scBicaval',status:'postura',note:'Como la anterior: requiere el decúbito lateral derecho, que el modelo no reproduce. El plano se puede ver en el corazón 3D.'}
+];
+// Calculations the guideline lists for a complete study (Table 8)
+export const ASE_CALCULATIONS=['Volúmenes endocárdicos del VI en telediástole y telesístole','Volumen epicárdico telediastólico y masa del VI; relación masa/volumen','Fracción de eyección del VI (área-longitud 5/6 o método de discos)','Fracción de acortamiento del VI en modo M','Volumen de la AI','Presión sistólica del VD por el gradiente de la insuficiencia tricuspídea o de una CIV','Presión sistólica pulmonar por el gradiente de un ductus'];
+export const STATUS={si:'Simulada',parcial:'Parcial',postura:'Solo el plano',no:'No simulable'};
+
+// Where each vessel is and how it relates to its neighbours. `mesh` is the name of the structure in the atlas; `best` are
+// the views where the guideline looks for it (the views where it really crosses the plane are computed from the atlas).
+export const ANATOMY=[
+ {key:'mpa',name:'Tronco pulmonar',mesh:['Tronco pulmonar','Bifurcación pulmonar'],best:['plaxRVOut','psaxAV','ductal','scRVOT'],relations:'Sale del VD por delante y a la izquierda de la aorta y se divide bajo el arco aórtico en las dos ramas.'},
+ {key:'rpa',name:'Rama pulmonar derecha',mesh:['Arteria pulmonar derecha'],best:['ssnSAX','psaxBranch','scBicaval'],relations:'Va hacia la derecha por detrás de la aorta ascendente y de la VCS, por debajo del arco aórtico. La vena pulmonar superior derecha pasa justo por debajo de ella.',tip:'En el eje corto supraesternal es el vaso que cruza por detrás de la aorta cortada de través; desde ahí, inclinar hacia abajo lleva a la AI y sus venas.'},
+ {key:'lpa',name:'Rama pulmonar izquierda',mesh:['Arteria pulmonar izquierda'],best:['ductal','psaxBranch'],relations:'Continúa el tronco hacia atrás y a la izquierda, por encima del bronquio izquierdo. El ductus, cuando existe, sale junto a su origen hacia la aorta descendente.',tip:'Desde el eje largo supraesternal aparece angulando la sonda hacia la izquierda.'},
+ {key:'rupv',name:'Vena pulmonar superior derecha',mesh:['Vena pulmonar superior derecha'],best:['scBicaval','ssnCrab'],relations:'Pasa por debajo de la rama pulmonar derecha y por detrás de la VCS antes de entrar en la AI.',caution:'Las vistas subcostal sagital y paraesternal derecha son las que mejor la muestran. El «cangrejo» puede enseñar la inferior y la media derechas sin excluir que la superior drene a la VCS; no confundir la vena media derecha con la superior.',anomalous:'la vena cava superior'},
+ {key:'rlpv',name:'Vena pulmonar inferior derecha',mesh:['Vena pulmonar inferior derecha'],best:['ssnCrab','a4c'],relations:'Entra en la AI por su ángulo inferior derecho, por debajo de la superior.',anomalous:'la vena cava inferior (síndrome de la cimitarra)'},
+ {key:'lupv',name:'Vena pulmonar superior izquierda',mesh:['Vena pulmonar superior izquierda'],best:['ssnCrab'],relations:'Entra en la AI por su ángulo superior izquierdo, junto a la orejuela izquierda.',caution:'La orejuela izquierda tiene flujo de vaivén; la vena, flujo continuo hacia la AI.',anomalous:'la vena innominada izquierda'},
+ {key:'llpv',name:'Vena pulmonar inferior izquierda',mesh:['Vena pulmonar inferior izquierda'],best:['ssnCrab','a4c'],relations:'Entra en la AI por su ángulo inferior izquierdo, por delante de la aorta descendente.',anomalous:'el seno coronario'},
+ {key:'svc',name:'Vena cava superior',mesh:['Vena cava superior'],best:['scBicaval','ssnSAX'],relations:'Baja a la derecha de la aorta ascendente y por delante de la rama pulmonar derecha hasta la AD.'},
+ {key:'ivc',name:'Vena cava inferior',mesh:['Vena cava inferior · porción torácica'],best:['scSAX','scBicaval'],relations:'Atraviesa el hígado y el diafragma y entra en la AD por abajo. Si no se ve dentro del hígado y hay una ácigos prominente detrás de la aorta, pensar en interrupción de la VCI.'},
+ {key:'cs',name:'Seno coronario',mesh:['Seno coronario'],best:['a4cCS','plax'],relations:'Recorre el surco auriculoventricular posterior izquierdo y desemboca en la AD. Dilatado, sugiere una VCS izquierda persistente.'},
+ {key:'arch',name:'Arco aórtico',mesh:['Arco aórtico'],best:['ssn','ssnSAX'],relations:'Sube desde la aorta ascendente, da el tronco braquiocefálico (primera rama, hacia la derecha en un arco izquierdo), la carótida izquierda y la subclavia izquierda, y baja como aorta descendente.'},
+ {key:'dao',name:'Aorta descendente',mesh:['Aorta torácica'],best:['ssn','ductal','plax'],relations:'Baja por detrás de la AI y a la izquierda de la columna.'}
+];
+export const VEIN_NOTE='Desde las vistas apicales se ven venas pulmonares entrando en la AI, pero no se distingue la superior de la inferior de cada lado. Para excluir un drenaje anómalo hacen falta barridos con color en subcostal, paraesternal y supraesternal.';

@@ -507,3 +507,25 @@ body.cabina main>.course-bar>.panel-tabs{flex:0 0 auto;flex-wrap:nowrap}
 /* cabina: «Restablecer ventana» and «Barrido» in the free cell of the grid of maneuvers */
 .pose-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:flex-start;align-content:flex-start;justify-content:flex-end;padding-top:14px}
 .pose-actions button{font-size:10px;padding:4px 8px;white-space:nowrap}
+
+/* ================= «Protocolo ASE» panel ================= */
+.protocol h2{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:16px 0 6px}
+.protocol h3{font-size:11px;margin:10px 0 3px;color:#cfe0e6}
+.pr-view{border-top:1px solid var(--line)}
+.pr-view summary{display:flex;align-items:center;gap:8px;padding:7px 0;cursor:pointer;font-size:12px;list-style:none}
+.pr-view summary::-webkit-details-marker{display:none}
+.pr-view summary b{font:600 10px Consolas,monospace;color:var(--accent);min-width:16px;text-align:right}
+.pr-view summary span{flex:1 1 auto;min-width:0}
+.pr-view[open] summary span{font-weight:650}
+.pr-status{font-style:normal;font-size:9.5px;padding:1px 6px;border-radius:9px;border:1px solid #3f9b6f;color:#9fe3bf;white-space:nowrap}
+.pr-status.parcial{border-color:#a08a3c;color:#e6d089}.pr-status.postura{border-color:#7b6f9c;color:#c9bfe8}.pr-status.no{border-color:#7c5050;color:#e2a7a7}
+.pr-view dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:2px 0 6px;font-size:11.5px;line-height:1.45}
+.pr-view dt{color:var(--muted)}.pr-view dd{margin:0}
+.pr-view ul,.protocol #pr-anat-body ul{margin:2px 0 6px;padding-left:17px}
+.pr-view li{font-size:11.5px;line-height:1.45;margin:0}.tutor .pr-view li+li{margin-top:2px}
+.pr-note{font-size:11.5px;line-height:1.45;border-left:3px solid #a08a3c;background:#201c12;padding:6px 9px;margin:6px 0;color:#eadfb9}
+.pr-go{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 8px}
+.pr-go button{font-size:11px;padding:4px 8px}.pr-go button.primary{border-color:#458e83;background:#1c3c39;color:#bafcef}
+.pr-clock{color:var(--muted)}
+.protocol .field{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);margin:8px 0}
+.protocol .field select{font-size:12px}
