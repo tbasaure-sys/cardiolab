@@ -529,3 +529,44 @@ body.cabina main>.course-bar>.panel-tabs{flex:0 0 auto;flex-wrap:nowrap}
 .pr-clock{color:var(--muted)}
 .protocol .field{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);margin:8px 0}
 .protocol .field select{font-size:12px}
+/* «Función sistólica»: patient, method card, measurement slots and comparison with the model (function-panel.mjs) */
+.fnlab h4{font-size:12px;margin:12px 0 4px;color:#e6eef2}
+.fnlab p,.fnlab li{font-size:12px;line-height:1.45}
+.fnlab ol,.fnlab ul{margin:2px 0 6px;padding-left:18px}
+.fnlab details{margin:4px 0}
+.fnlab summary{font-size:12px;cursor:pointer;color:#cfe0e6}
+.fnlab .check{display:flex;align-items:center;gap:6px;font-size:12px;margin:6px 0}
+.fnlab button{font-size:11px;padding:4px 8px}
+.fn-row,.fn-acts,.fn-cine{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fn-row{margin:8px 0}
+.fn-blind{border:1px dashed #3d5560;border-radius:6px;padding:4px 8px 8px;margin:6px 0}
+.fn-family{color:var(--muted)}
+.fn-formula code{display:block;background:#0c151a;border:1px solid #22313a;border-radius:5px;padding:6px 8px;font-size:12px;color:#e6eef2;white-space:normal;overflow-wrap:anywhere}
+.fn-model{border-left:2px solid #ffb454;padding-left:8px}
+.fn-slot{border:1px solid #22313a;border-radius:6px;padding:6px 8px;margin:6px 0;display:flex;flex-direction:column;gap:6px}
+.fn-slot.on{border-color:#63ddc8}
+.fn-slot>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:12px;flex-wrap:wrap}
+.fn-val{color:#ffe398;font-variant-numeric:tabular-nums}
+.fn-live{font-size:11px;color:#63ddc8}
+.fn-cine span{font-size:11px;color:var(--muted);flex:1 1 150px}
+.fn-main{font-size:14px;margin:8px 0 2px}
+.fn-main b{font-weight:600;color:var(--muted);font-size:12px;margin-right:4px}
+.fn-vals{color:var(--muted);margin:0 0 6px}
+.fn-bad{color:#ff9c8a}
+.fn-truth{border-radius:6px;padding:5px 8px;background:#0c151a;border:1px solid #22313a}
+.fn-truth.bien,.fn-table td.bien{color:#7fe3a0}
+.fn-truth.cerca,.fn-table td.cerca{color:#ffd166}
+.fn-truth.lejos,.fn-table td.lejos{color:#ff9c8a}
+.fn-notes{color:var(--muted)}
+.fn-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.fn-table th,.fn-table td{text-align:left;padding:3px 4px;border-bottom:1px solid #1c2a32;font-weight:400}
+.fn-table thead th{color:var(--muted);font-size:11px}
+/* tracing controls on the image */
+.trace-bar{position:absolute;left:8px;right:8px;bottom:40px;z-index:6;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;background:rgba(5,10,14,.82);border:1px solid #63ddc8;border-radius:8px;padding:4px 8px;font-size:11px;color:#dfe9ee}
+.trace-bar.top{bottom:auto;top:8px}
+.trace-bar .tb-value{color:#ffe398;font-family:Consolas,monospace;white-space:nowrap}
+.trace-bar[hidden]{display:none}
+.trace-bar .tb-text{flex:1 1 120px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.trace-bar .tb-keys{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.trace-bar .tb-frame{font-family:Consolas,monospace;color:#ffd166;min-width:82px;text-align:center}
+.trace-bar button{font-size:11px;padding:3px 8px}

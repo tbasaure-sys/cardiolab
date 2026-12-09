@@ -7,16 +7,16 @@ import {placeAtlasPositions,setBodyFit} from './geometry.mjs';
 import {createFit} from './thorax-fit.mjs';
 import {createBreath} from './breath.mjs';
 import {applyVariant,valveVariant} from './chd-data.mjs';
-import {buildFlow,lesionJets,outflowScale} from './flow.mjs';
+import {buildFlow,lesionJets,outflowScale,functionJets} from './flow.mjs';
 import {renderSpectrum,optimizeAim} from './spectral.mjs';
 import {setHeartRate} from './cycle.mjs';
 import {createPhantom,wireOverlay} from './phantom.mjs';
-import {lvVolumeCurve} from './physio.mjs';
+import {lvVolumeCurve,rvFocused} from './physio.mjs';
 import {projectChest} from './cxr.mjs';
-import {renderMMode} from './mmode.mjs';
+import {renderMMode,linePose,cavityTrack} from './mmode.mjs';
 const phantom=createPhantom();
 
-let normalP=null,tissue=null,flow=null,valves=[],motion=null,engine=createBMode(),variant={id:'normal'},initDone=null;
+let normalP=null,tissue=null,flow=null,valves=[],motion=null,engine=createBMode(),variant={id:'normal'},initDone=null,fnSpec=null;
 async function loadAnatomy(){
  const manifest=await (await fetch('assets/anatomy.json')).json(),buffer=await gunzip(await (await fetch('assets/anatomy.bin.gz')).arrayBuffer());const byName={};
  for(const o of manifest.objects){if(o.kind!=='heart')continue;byName[o.sourceName]={sourceName:o.sourceName,positions:placeAtlasPositions(o.kind,new Float32Array(buffer,o.positionOffset,o.positionCount)),indices:new Uint32Array(buffer,o.indexOffset,o.indexCount)}}
@@ -35,7 +35,22 @@ self.onmessage=async e=>{
   tissue.breath.r=m.type==='render'&&!m.params.phantom?m.params.breath||0:0;
   // the patient's body by age (thorax-fit.bodyFor): thorax fit — the same in the tissue lookups and in the skin the views are built on — and thymus
   if(m.type==='fit'){const b=m.body||{};setBodyFit(b.fit??null);tissue.setFit(b.fit==null?null:createFit(b.fit));tissue.setThymus(b.thymus||0);normalP=null;self.postMessage({type:'fit',id:m.id});return}
-  if(m.type==='variant'){normalP=null;tissue.reset();variant=m.spec||{id:'normal'};const info=applyVariant(tissue,variant);setValveVariant(valves,tissue,valveVariant(variant));flow.jets=lesionJets(tissue,variant);flow.scale=outflowScale(tissue,variant.params?.hemo?.flowScale||null);info.jets=flow.jets.length;self.postMessage({type:'variant',id:m.id,info});return}
+  if(m.type==='variant'){normalP=null;tissue.reset();variant=m.spec||{id:'normal'};const info=applyVariant(tissue,variant);setValveVariant(valves,tissue,valveVariant(variant));const lj=lesionJets(tissue,variant);flow.jets=[...lj,...functionJets(tissue,fnSpec)];flow.scale=outflowScale(tissue,variant.params?.hemo?.flowScale||null);info.jets=lj.length;self.postMessage({type:'variant',id:m.id,info});return}
+  // function laboratory (function-lab.mjs): how well each ventricle contracts and the mitral regurgitation that shows dP/dt
+  if(m.type==='function'){fnSpec=m.spec||null;motion.setFunction(fnSpec||{});flow.jets=[...lesionJets(tissue,variant),...functionJets(tissue,fnSpec)];self.postMessage({type:'function',id:m.id});return}
+  // what the model does, for comparison with what the user measures: LV volumes through the beat, minor axis along the M-line
+  // of a short-axis pose, excursion of the lateral mitral annulus, RV area change and tricuspid excursion in a four-chamber plane
+  if(m.type==='functionTruth'){setHeartRate(m.hr||null);const k=m.k||1,lm=tissue.landmarks,cur=lvVolumeCurve(tissue,motion,{phases:m.phases||40,k});let iMax=0,iMin=0;cur.forEach((p,i)=>{if(p.ml>cur[iMax].ml)iMax=i;if(p.ml<cur[iMin].ml)iMin=i});
+   const edv=cur[iMax].ml,esv=cur[iMin].ml,out={edv,esv,ef:(edv-esv)/edv,edPhase:cur[iMax].t,esPhase:cur[iMin].t,fn:motion.fn||{lv:1,rv:1},mr:fnSpec?.mr||null};
+   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],mv=lm.mitralValve,side=mv.map((v,i)=>v-lm.tricuspidValve[i]),ka=dot(side,motion.a),lat=side.map((v,i)=>v-ka*motion.a[i]),ln=Math.hypot(...lat)||1,p=mv.map((v,i)=>v+lat[i]/ln*.012),q=motion.forward(p,1),ax=lm.lvApex.map((v,i)=>v-p[i]),al=Math.hypot(...ax)||1;
+   out.mapse=dot(q.map((v,i)=>v-p[i]),ax)/al*1000*k;
+   // long axis of the cavity as the model defines it: along the apex → mitral line, from the apical endocardium to the last left-ventricular blood before the atrium
+   {const a0=lm.lvApexCavity||lm.lvApex,dv=mv.map((v,i)=>v-a0[i]),dl=Math.hypot(...dv)||1,dir=dv.map(v=>v/dl),isLV=d=>{const l=tissue.tissueAt(a0[0]+dir[0]*d,a0[1]+dir[1]*d,a0[2]+dir[2]*d);return l===LABEL.LV_BLOOD||l===LABEL.MITRAL||l===LABEL.PAPILLARY};let hi=0,lo=0;for(let d=0;d<.13;d+=.0005){if(isLV(d))hi=d;else if(d>dl)break}for(let d=0;d>-.03;d-=.0005){if(isLV(d))lo=d;else break}out.axis=(hi-lo)*1000*k}
+   if(m.rvPlane){const rv=rvFocused(tissue,motion,m.rvPlane,lm);out.tapse=rv.tapse*1000*k;out.fac=rv.fac;out.rvAreaED=rv.areaED*1e4*k*k;out.rvAreaES=rv.areaES*1e4*k*k}
+   if(m.fsPose){const c=cavityTrack(tissue,motion,linePose(m.fsPose,0));out.fs=c.fs;out.dd=c.diastole.length*1000*k;out.ds=c.systole.length*1000*k}
+   self.postMessage({type:'functionTruth',id:m.id,truth:out});return}
+  // points of the image at contraction `from` carried by the heart's motion to contraction `to` (a traced contour, later in the beat)
+  if(m.type==='advect'){const r=[0,0,0];self.postMessage({type:'advect',id:m.id,points:m.points.map(p=>{motion.inverse(p,m.from||0,r);return motion.forward([r[0],r[1],r[2]],m.to??1)})});return}
   if(m.type==='render'){
    setHeartRate(m.params.hr||null); // beat timing at the patient's heart rate (cycle.mjs)
    const t0=performance.now(),p=m.params,phase=p.phase??0,s=p.beating?ventricularContraction(phase):0;

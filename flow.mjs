@@ -5,7 +5,8 @@
 import {LABEL} from './tissue.mjs';
 
 // E/A/S waves at the patient's heart rate (cycle.mjs); `shapes` take the canonical model phase
-import {waves,shapes,modelPhase} from './cycle.mjs';
+import {waves,shapes,modelPhase,currentTiming} from './cycle.mjs';
+import {mrVelocity} from './function-lab.mjs';
 export {waves};
 const unit=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
 
@@ -173,6 +174,16 @@ export function lesionJets(tissue,spec,size=1){
   jets.push(jet(tv.map((v,i)=>v+n[i]*.003),n.map(v=>-v),{peak:H.tr,timing:holosystolic,w0:.0036,len:.03,back:.003,spread:.08,decay:.035}))}
  if(id==='lvh'){const p=lm.aorticValve.map((v,i)=>v+(lm.mitralValve[i]-v)*.35),d=lm.aorticValve.map((v,i)=>v-lm.lvApexCavity[i]);jets.push(jet(p,d,{peak:2.4,timing:lateSystolic,w0:.004,len:.03,back:.012,spread:.08}))}
  return jets;
+}
+
+// Mild mitral regurgitation of the function laboratory (function-lab.mjs): from the coaptation back into the left atrium,
+// thin and short — it is there to be recorded with CW from the apex. Its velocity through the beat is the LV − LA pressure
+// difference of the model (simplified Bernoulli), in real milliseconds at the patient's heart rate: the rise from 1 to 3 m/s
+// takes 32 mmHg / (dP/dt), whatever the heart rate. fn: {mr:{dpdt, gradient}} (mmHg/s, mmHg).
+export function functionJets(tissue,fn){
+ if(!fn?.mr)return [];const lm=tissue.landmarks,mv=lm.mitralValve,ax=(lm.lvApexCavity||lm.lvApex).map((v,i)=>v-mv[i]),l=Math.hypot(...ax),n=ax.map(v=>v/l),peak=Math.sqrt(fn.mr.gradient/4);
+ const timing=t=>{const T=currentTiming(),rr=T?T.rr:60000/90,open=T?T.events.avOpen:.38*rr;return mrVelocity((((t%1)+1)%1)*rr,{...fn.mr,open})/peak};
+ return [jet(mv.map((v,i)=>v+n[i]*.003),n.map(v=>-v),{peak,timing,w0:.0036,len:.03,back:.003,spread:.08,decay:.035})];
 }
 
 // Colour box (angles in degrees, radii as fractions of depth) centred on a world point seen from `pose`.
