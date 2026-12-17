@@ -100,6 +100,7 @@ export function mountCabina(api){
  // narrow: the echo image leaves the grid of views and is docked at the top (sticky) while probe, console and 3D views scroll under it
  function dock(v){if(v===B.contains('phone-dock'))return;B.toggle('phone-dock',v);if(v){scanView.before(scanHome);workspace.before(scanView)}else scanHome.replaceWith(scanView)}
  function layout(){
+  if(document.body.classList.contains('explore'))return; // modo Explorar has its own layout (explore.mjs)
   const w=main.clientWidth;if(!w)return;
   const next=layoutMode(w,mode);
   if(next!==mode){mode=next;for(const m of ['wide','mid','narrow'])B.toggle('lay-'+m,m===mode);dock(mode==='narrow');apply();dispatchEvent(new Event('resize'))}

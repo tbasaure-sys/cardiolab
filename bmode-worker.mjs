@@ -14,6 +14,7 @@ import {createPhantom,wireOverlay} from './phantom.mjs';
 import {lvVolumeCurve,rvFocused} from './physio.mjs';
 import {projectChest} from './cxr.mjs';
 import {renderMMode,linePose,cavityTrack} from './mmode.mjs';
+import {sectionLabels} from './dissection.mjs';
 const phantom=createPhantom();
 
 let normalP=null,tissue=null,flow=null,valves=[],motion=null,engine=createBMode(),variant={id:'normal'},initDone=null,fnSpec=null;
@@ -74,6 +75,11 @@ self.onmessage=async e=>{
   if(m.type==='lvVolume'){setHeartRate(m.hr||null);self.postMessage({type:'lvVolume',id:m.id,curve:lvVolumeCurve(tissue,motion,{phases:m.phases||40,k:m.k||1})});return}
   if(m.type==='views'){const views=buildViews(tissue.landmarks,fanObstruction(tissue,LABEL.LUNG,LABEL.BONE));self.postMessage({type:'views',id:m.id,views});return}
   if(m.type==='warp'){self.postMessage({type:'warp',id:m.id,points:m.points.map(p=>tissue.remodel?tissue.remodel.forward(p):p)});return} // reference landmark → where it is in the remodelled heart
+  // section of the tissue volume on a grid of the plane (dissection.mjs): the same lookup as one echo sample — lesion
+  // remodelling undone, then the heart's own motion at the phase of the frame on screen — so the cut face in 3D and the
+  // image show the same anatomy at the same moment. Grid point (i,j) = o + u·i + v·j.
+  if(m.type==='section'){setHeartRate(m.hr||null);const s=m.beating?ventricularContraction(m.phase||0):0,out=sectionLabels(tissue,motion,m.grid,s);
+  self.postMessage({type:'section',id:m.id,labels:out,contraction:s},[out.buffer]);return}
   if(m.type==='probe'){ // label under one or several points (for teaching: "what am I looking at?")
    const at=p=>{const q=tissue.remodel?tissue.remodel.inverse(p):p;return tissue.tissueAt(q[0],q[1],q[2])};
    if(m.points){self.postMessage({type:'probe',id:m.id,labels:m.points.map(at)});return}

@@ -42,6 +42,9 @@ import {explainPixel,pixelOf} from './pixel-trace.mjs';
 import {tag} from './provenance.mjs';
 import {LESIONS,PVR,systolicPressure} from './shunt-model.mjs';
 import {ecgValue,setHeartRate} from './cycle.mjs';
+import {mountDissection} from './dissection.mjs';
+import {mountExplore} from './explore.mjs';
+import {mountResolver} from './resolver-panel.mjs';
 
 // patient size first: every default depth below is scaled to it
 const PATIENT_KEY='cardiolab.patient.v1';let patient=(()=>{try{return PATIENT_BY_ID[localStorage.getItem(PATIENT_KEY)]}catch{return null}})()||PATIENT_BY_ID.child;setBodyScale(bodyScale(patient));let body=bodyFor(ageYears(patient));setBodyFit(body.fit); // size, thorax and thymus of the patient (thorax-fit.mjs)
@@ -52,7 +55,7 @@ let tutor=null,pediatricDisplay=true,instrument=null,references=null,videoImage=
 // simulated B-mode: engine, cardiac phase, cine cache of scan-converted images
 // the standard views are precomputed (assets/views.json, tools/build-views.mjs); the worker computes them only as a fallback
 const viewsPromise=fetch('assets/views.json').then(r=>r.ok?r.json():null).catch(()=>null);
-const engine=createSimEngine();engine.setBody(body);engine.set({bodyScale:BODY.k,hr:patient.hr});setHeartRate(patient.hr);display.freq=patient.freq;let phase=0,fnlab=null,study=null,exam=null,tour=null,phaseLock=null,blockedWindows=null,lessonPanel=null,beatSpeed=1,breathBeat=0,heartRate=patient.hr,lastTick=performance.now(),lastPoseChange=0,simQuick=false,simViews=null,viewsPre=null,presetsFromViews=null,coach=null,chd=null,targetPose=null,lesion=null,overlayContours=false;
+const engine=createSimEngine();engine.setBody(body);engine.set({bodyScale:BODY.k,hr:patient.hr});setHeartRate(patient.hr);display.freq=patient.freq;let shownPhaseIndex=-1,dissect=null,explore=null,resolver=null,phase=0,fnlab=null,study=null,exam=null,tour=null,phaseLock=null,blockedWindows=null,lessonPanel=null,beatSpeed=1,breathBeat=0,heartRate=patient.hr,lastTick=performance.now(),lastPoseChange=0,simQuick=false,simViews=null,viewsPre=null,presetsFromViews=null,coach=null,chd=null,targetPose=null,lesion=null,overlayContours=false;
 const scanCache=new WeakMap();let scanCacheKey='';
 const latencies=[],poseLog=[],controls=[];let lastInputAt=0;let projection={cx:0,cy:30,scale:1},scanWidth=600,scanHeight=400;
 const status=(text,error=false)=>{$('status').textContent=text;$('status').classList.toggle('error',error)};
@@ -170,20 +173,23 @@ function showBeamPath(){const el=$('beam-path'),on=!!(beam?.enabled&&beam.path);
 function accept(msg){
   busy=false;if(msg.type==='error'){status('No se pudo calcular el corte: '+msg.message,true);dispatch();return}
   if(msg.id===revision){if(active&&JSON.stringify(active.pose)!==JSON.stringify(msg.pose)){crosshair=null;display.points=[];if(pixelAsk){pixelAsk=null;PX.hidden=true}}active=msg;active.visible=msg.cuts.filter(c=>visibleCut(c,msg.pose));active.elapsed=performance.now()-latestRequestedAt;latencies.push(active.elapsed);if(latencies.length>100)latencies.shift();
-    if(selected&&!active.visible.some(c=>c.id===selected)){selected=null;crosshair=null}
+    if(selected&&!active.visible.some(c=>c.id===selected))crosshair=null; // the selection stays when the structure leaves the plane (it can be followed and found again)
+    dissect?.setPose(msg.pose,scanYSign(msg.state.preset,pediatricDisplay));
     beam?.update(active,selected);beam?.track(msg.pose,scanYSign(msg.state.preset,pediatricDisplay));updateViewCard();showBeamPath();guide?.update(msg.pose,msg.state);if(openPanel==='protocol')protocol?.update();
     for(const v of views)updateView(v,msg.pose);renderScan();renderStructures();$('latency').textContent=`${Math.round(active.elapsed)} ms`;
     status(frozen?'Plano congelado':(sweeping?'Barrido de sonda':'Vistas sincronizadas'));$('marker-clock').textContent=`Marcador ${Math.round(markerClock(msg.pose.u))||12} h`;coach?.update();$('depth-readout').textContent=realEcho()?'Vídeo':cmText(msg.pose.depth);
-    tutor?.observe(teachingSnapshot());references?.update({...teachingSnapshot(),frozen});
+    tutor?.observe(teachingSnapshot());references?.update({...teachingSnapshot(),frozen});explore?.onSlice(msg);resolver?.onSlice(msg);
     if(recording)poseLog.push({t:performance.now()-recording.start,pose:msg.pose,controls:msg.state,display:displaySnapshot()});
   }dispatch();
 }
 function renderStructures(){
   const host=$('structures');host.replaceChildren();
   for(const cut of active.visible){const m=byId.get(cut.id),button=document.createElement('button');button.textContent=m.name;button.style.setProperty('--structure-color',colorFor(m));button.classList.toggle('active',selected===m.id);button.onclick=()=>select(m.id,null);host.append(button)}
-  $('empty-scan').hidden=realEcho()||simEcho()||active.visible.length>0;$('selection').textContent=selected?`${byId.get(selected).name} · resaltada en ambas vistas`:'Elige una estructura para resaltarla.';
+  $('empty-scan').hidden=realEcho()||simEcho()||active.visible.length>0;$('selection').textContent=selected?(active.visible.some(c=>c.id===selected)?`${byId.get(selected).name} · resaltada en ambas vistas`:`${byId.get(selected).name} · fuera del plano: sigue seleccionada; vuelve a cortarla moviendo la sonda`):'Elige una estructura para resaltarla.';
 }
-function select(id,point){selected=selected===id&&!point?null:id;crosshair=point;for(const v of views)updateView(v,active.pose);renderScan();renderStructures();tutor?.observe(teachingSnapshot())}
+function select(id,point){selected=selected===id&&!point?null:id;crosshair=point;for(const v of views)updateView(v,active.pose);renderScan();renderStructures();tutor?.observe(teachingSnapshot());explore?.onSelectMesh(selected)}
+// selection set from outside (modo Explorar): never toggles, never reported back
+function selectMesh(id){selected=id??null;crosshair=null;if(!active)return;for(const v of views)updateView(v,active.pose);renderScan();renderStructures()}
 const speckle=document.createElement('canvas');speckle.width=speckle.height=128;const noise=speckle.getContext('2d'),pixels=noise.createImageData(128,128);let seed=18273;
 for(let i=0;i<pixels.data.length;i+=4){seed=(seed*1664525+1013904223)>>>0;const a=(seed>>>24);pixels.data.set([a,a,a,120],i)}noise.putImageData(pixels,0,0);
 function pathFor(c,scale,cx,cy,ySign){const p=new Path2D();for(const loop of c.loops){loop.forEach((v,i)=>{const x=cx+v[0]*scale,y=cy+ySign*v[1]*scale;i?p.lineTo(x,y):p.moveTo(x,y)});p.closePath()}return p}
@@ -298,7 +304,7 @@ function drawSim(){
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#05080b';ctx.fillRect(0,0,scan.width,scan.height);
  // the screen only shows the frames the machine acquired: at a low frame rate motion gets choppy
  const fr=frameRate(),perBeat=fr*60/heartRate,shown=engine.params.beating&&!frozen?Math.floor(phase*perBeat)/perBeat:phase;
- const frame=engine.frameFor(loopPhase(shown));
+ const frame=engine.frameFor(loopPhase(shown));shownPhaseIndex=frame?.phaseIndex??-1; // the phase of the frame really on screen (not the one asked for): the 3D cut face follows it
  if(frame){const key=`${scan.width}x${scan.height}|${cx.toFixed(2)}|${cy.toFixed(2)}|${scale.toFixed(3)}|${ySign}|${display.contrast}`;let e=scanCache.get(frame);
   if(!e||e.key!==key){const img=ctx.createImageData(scan.width,scan.height);scanConvert(frame,img,projection,ratio);if(display.contrast!==1)applyContrast(img,display.contrast);e={key,img};scanCache.set(frame,e)}
   if(!display.persistence||frozen)ctx.putImageData(e.img,0,0);
@@ -562,13 +568,18 @@ let guide=null; // reference of the probe on the chest and forecast of each mane
 let drawSimFailed=false; // a failure drawing the image is reported once and never stops the 3D views
 function animate(now){requestAnimationFrame(animate);frameCount++;videoImage?.tick();
   const dt=Math.min(.1,(now-lastTick)/1000);lastTick=now;if(!frozen&&engine.params.beating&&beatSpeed>0){const np=phase+dt*heartRate/60*beatSpeed;if(np>=1)breathBeat=(breathBeat+1)%BREATH_BEATS;phase=np%1;dop.beat+=dt*heartRate/60*beatSpeed}if(phaseLock!=null){phase=phaseLock;dop.beat=phaseLock}
-  if(simEcho()&&ready&&active){if(simQuick&&!dragging&&!sweeping&&now-lastPoseChange>260)requestSim(false);try{drawSim()}catch(e){if(!drawSimFailed){drawSimFailed=true;console.error(e)}}}if(sweeping&&ready&&!frozen&&now-lastSweepRequest>65){state.tilt=clamp(sweepBase+12*Math.sin((now-sweepStart)/1500),-60,60);syncControls();requestSlice();lastSweepRequest=now}beam?.frame(now,selected);planeMap?.frame();for(const v of views){v.orbit.update();v.renderer.render(v.scene,v.camera)}guide?.renderInset();guide?.frame();if(recording){if(now-recording.lastFrame>50){compositeFrame();poseLog.push({t:now-recording.start,imageSource:realEcho()?'real-video':'atlas',video:realEcho()?videoImage.metadata():null,display:displaySnapshot(),gain:state.gain});recording.lastFrame=now}$('record').textContent=`■ ${Math.min(10,(now-recording.start)/1000).toFixed(1)} / 10 s`;if(now-recording.start>=10000&&recording.recorder.state==='recording')recording.recorder.stop()}}
+  if(simEcho()&&ready&&active){if(simQuick&&!dragging&&!sweeping&&now-lastPoseChange>260)requestSim(false);try{drawSim()}catch(e){if(!drawSimFailed){drawSimFailed=true;console.error(e)}}}if(sweeping&&ready&&!frozen&&now-lastSweepRequest>65){state.tilt=clamp(sweepBase+12*Math.sin((now-sweepStart)/1500),-60,60);syncControls();requestSlice();lastSweepRequest=now}beam?.frame(now,selected);planeMap?.frame();explore?.frame(now);
+  if(dissect?.enabled){const N=CINE_PHASES,idx=!engine.params.beating?0:simEcho()&&shownPhaseIndex>=0?shownPhaseIndex%N:Math.floor(phase*N)%N;dissect.request(idx,N);dissect.apply(explore?.selectedMeshIds()||(selected!=null?[selected]:[]),projection,scanWidth,scanHeight)}
+  for(const v of views){v.orbit.update();v.renderer.render(v.scene,v.camera)}guide?.renderInset();guide?.frame();if(recording){if(now-recording.lastFrame>50){compositeFrame();poseLog.push({t:now-recording.start,imageSource:realEcho()?'real-video':'atlas',video:realEcho()?videoImage.metadata():null,display:displaySnapshot(),gain:state.gain});recording.lastFrame=now}$('record').textContent=`■ ${Math.min(10,(now-recording.start)/1000).toFixed(1)} / 10 s`;if(now-recording.start>=10000&&recording.recorder.state==='recording')recording.recorder.stop()}}
 async function boot(){
   manifest=await (await fetch('assets/anatomy.json')).json();const buffer=await gunzip(await (await fetch('assets/anatomy.bin.gz')).arrayBuffer()); // gzip: half the download
   const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buffer))].map(b=>b.toString(16).padStart(2,'0')).join('');if(hash!==manifest.geometrySHA256)throw Error('La geometría no coincide con su manifiesto');
   meshes=manifest.objects.map(m=>{const positions=placeAtlasPositions(m.kind,new Float32Array(buffer,m.positionOffset,m.positionCount)),indices=new Uint32Array(buffer,m.indexOffset,m.indexCount),atlas=m.kind==='bone'?positions.slice():null;if(atlas)fitBone(atlas,positions);const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));geometry.setIndex(new THREE.BufferAttribute(indices,1));geometry.computeVertexNormals();const item={...m,positions,indices,geometry,atlas};byId.set(m.id,item);return item});
   views=[makeView('patient-view',true),makeView('heart-view',false)];bindProbeDrag(views[0]);
   beam=mountBeamMap({view:views[1],byId,colorFor,onSelect:id=>{if(active)select(id,null)}});
+  dissect=mountDissection({THREE,view:views[1],byId,engine,scan,heartIds:[1,2,3,4]});
+  // anything that changes the heart (lesion, patient, function) makes the cached cut faces stale
+  for(const k of ['setVariant','setBody','setFunction']){const f=engine[k];engine[k]=(...a)=>{dissect?.invalidate();return f(...a)}}
   beam.onFollow=on=>{$('beam-align').classList.toggle('active',on);$('beam-align').setAttribute('aria-pressed',String(on));if(active)views.forEach(v=>updateView(v,active.pose))};
   guide=mountProbeGuide({view:views[0],beam,limits:LIMITS,bones:()=>meshes.filter(m=>m.kind==='bone').map(m=>({name:m.name,positions:m.positions})),hearts:meshes.filter(m=>m.kind==='heart').map(m=>({id:m.id,positions:m.positions,indices:m.indices})),nudge:nudgeProbe,preview:setPreviewPose,blocked:()=>!ready||frozen});
   $('beam-align').onclick=()=>{const p=active?.pose;if(!p)return;beam.setFollow(!beam.follow,p,scanYSign(state.preset,pediatricDisplay))};
@@ -632,12 +643,12 @@ videoImage=mountVideoImage({references,snapshot:()=>({real:realEcho(),sim:simEch
 references.video.addEventListener('play',()=>{if(realEcho()&&frozen)references.video.pause()});
 tutor=mountTutor({snapshot:teachingSnapshot,prepare:key=>{if(frozen){frozen=false;$('freeze').textContent='Congelar';$('freeze').classList.remove('active');syncControls()}preset(key)}});
 // ---------------------------------------------------------------- coach, congenital mode and side panels
-function applyState(next,{animate=false}={}){
+function applyState(next,{animate=false,keep=false}={}){
  if(!ready)return;stopSweep();if(frozen){frozen=false;$('freeze').textContent='Congelar';$('freeze').classList.remove('active')}
  if(next.mode&&next.mode!==state.mode){state.mode=next.mode;for(const m of ['anatomy','echo'])$(`mode-${m}`).classList.toggle('active',m===state.mode);$('echo-tools').hidden=state.mode!=='echo'}
  if(state.mode==='echo'&&echoSource!=='sim'){echoSource='sim';$('echo-source').value='sim';$('sim-tools').hidden=false}
  const keys=['x','z','tilt','rock','rotation','depth','sector'];
- if(!animate||(next.preset&&next.preset!==state.preset)){Object.assign(state,next);selected=null;crosshair=null;syncControls();requestSlice();return}
+ if(!animate||(next.preset&&next.preset!==state.preset)){Object.assign(state,next);if(!keep)selected=null;crosshair=null;syncControls();requestSlice();return}
  const from={...state},t0=performance.now(),dur=1100;const wrap=d=>((d+540)%360)-180;
  const step=now=>{const k=Math.min(1,(now-t0)/dur),e=k<.5?2*k*k:1-(-2*k+2)**2/2;for(const key of keys){if(next[key]==null)continue;state[key]=key==='rotation'?from[key]+wrap(next[key]-from[key])*e:from[key]+(next[key]-from[key])*e}syncControls();requestSlice();if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step);
 }
@@ -659,6 +670,41 @@ async function goToView(id,animate=true){const t=simViews?.[id];if(!t||!ready||i
 // a plane that is not a teaching view (right parasternal: covered in the posture of the model): from whichever window reaches it best
 async function goToPose(t,label=''){if(!t||!ready||imageOnly)return;const {solveState}=await import('./views.mjs');let best=null;for(const pr of Object.values(PRESET_OF_WINDOW)){const sol=solveState(t,pr);if(!best||sol.cost<best.cost)best={...sol,preset:pr}}
  applyState({...best.state,preset:best.preset,mode:state.mode,depth:physical(t.depth)},{animate:true});if(label)status(label)}
+// ---- modo Explorar / Practicar / Resolver (explore.mjs, resolver-panel.mjs): the same state, three ways of working with it
+// strip over the image while a structure is being searched for («Guiarme», «Dejarme intentarlo»)
+function guideStrip(text,{done=false,onGiveUp=null,onClose=null}={}){let el=$('guide-strip');
+ if(!text){if(el)el.hidden=true;return}
+ if(!el){el=document.createElement('div');el.id='guide-strip';el.className='guide-strip';el.setAttribute('role','status');el.innerHTML='<span></span><button class="gs-give">Muéstrame la guía</button><button class="gs-close" aria-label="Terminar la búsqueda">×</button>';$('scan-view').append(el)}
+ el.hidden=false;el.classList.toggle('done',done);el.querySelector('span').textContent=text;const g=el.querySelector('.gs-give');g.hidden=!onGiveUp;g.onclick=onGiveUp;el.querySelector('.gs-close').onclick=onClose}
+function faceOnFraming(){const p=active?.pose;if(!p)return null;const y=scanYSign(state.preset,pediatricDisplay),c=[0,1,2].map(i=>p.origin[i]+p.d[i]*p.depth*.5),n=[p.u[1]*p.d[2]-p.u[2]*p.d[1],p.u[2]*p.d[0]-p.u[0]*p.d[2],p.u[0]*p.d[1]-p.u[1]*p.d[0]],dist=p.depth*2.3;
+ return {pos:c.map((v,i)=>v-y*n[i]*dist),target:c,up:p.d.map(v=>-y*v)}}
+function mountExploreMode(){
+ const v=views[1];
+ explore=mountExplore({host:$('explore'),heartSection:document.querySelector('.view.anatomy'),scanSection:document.querySelector('.view.scan'),patientSection:document.querySelector('.view.patient'),
+  views:()=>simViews,state:()=>({...state}),pose:()=>active?.pose||null,hasLink:()=>!!location.hash&&location.hash.length>2,
+  go:(id,animate=true)=>goToView(id,animate),applyState:st=>applyState({...st,mode:state.mode,depth:state.depth,sector:state.sector},{keep:true}),
+  setDragging:on=>{dragging=!!on},isDragging:()=>dragging,refine:()=>{if(ready)requestSim(false)},
+  beam,dissect,mode:()=>state.mode==='anatomy'&&display.sketch?'sketch':state.mode,
+  scanMode:m=>{if(m==='sketch')$('mode-sketch').onclick();else if(m==='anatomy'){display.sketch=false;$('mode-anatomy').onclick()}else{$('mode-echo').onclick();$('mode-sketch').classList.remove('active')}},
+  contours:on=>{overlayContours=!!on&&!imageOnly;$('sim-overlay').checked=overlayContours},
+  align:on=>{const p=active?.pose;if(p)beam.setFollow(!!on,p,scanYSign(state.preset,pediatricDisplay));else if(!on)beam.setFollow(false)},followOn:()=>beam.follow,
+  camera:()=>({pos:v.camera.position.toArray(),target:v.orbit.target.toArray(),up:v.camera.up.toArray()}),
+  setCamera:c=>{if(!c)return;v.camera.position.set(...c.pos);v.orbit.target.set(...c.target);v.camera.up.set(...c.up);v.camera.lookAt(v.orbit.target)},
+  anatomicalFraming:()=>({pos:[.18,-.33,.11],target:[-.012,0,.012],up:[0,0,1]}),faceOnFraming,
+  frameShift:sep=>{const p=active?.pose;if(!p)return;const k=dissect.radius*.95/p.depth*sep;beam.setFrame(p.u.map(x=>x*k),1+.85*sep)},
+  selectMesh,positions:ids=>ids.map(id=>byId.get(id)?.positions).filter(Boolean),k:()=>BODY.k,contents:()=>beam?.contents(),
+  setTarget:p=>setTargetPose(p),imageOnly:on=>setImageOnly(on),
+  closePanels:()=>{if(openPanel)showPanel(openPanel)},openSolve:()=>{if(openPanel!=='resolver')showPanel('resolver')},closeSolve:()=>{if(openPanel==='resolver')showPanel('resolver')},
+  refresh:()=>{if(active){views.forEach(w=>updateView(w,active.pose));renderScan()}},
+  speed:()=>beatSpeed,setSpeed:x=>{const sel=$('beat-speed');if(sel.value==='off'&&x>0)engine.set({beating:true});sel.value=String(x);sel.dispatchEvent(new Event('change'))},
+  phase:()=>phase,setPhase:p=>{phase=((p%1)+1)%1;dop.beat=phase},stepPhase:d=>{const N=CINE_PHASES;phase=(((Math.floor(phase*N)+d)%N+N)%N+.5)/N;dop.beat=phase},contraction:p=>ventricularContraction(p),
+  guideStrip:()=>{},guideText:guideStrip});
+ resolver=mountResolver({host:$('resolver'),engine,views:()=>simViews,state:()=>({...state}),pose:()=>active?.pose||null,ySign:w=>scanYSign(w||state.preset,pediatricDisplay),
+  still:async(t,ySign,w,h)=>{syncEngine();const frame=await engine.renderOnce(t,{phase:.05,lines:168});const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#05080b';g.fillRect(0,0,w,h);const img=g.createImageData(w,h);scanConvert(frame,img,simProjection(w,h,t,ySign),1);g.putImageData(img,0,0);return c},
+  showPanel:k=>showPanel(k),setTarget:p=>setTargetPose(p),imageOnly:on=>setImageOnly(on),reveal:()=>{setImageOnly(false)},go:id=>goToView(id),bodyScale:()=>BODY.k,status});
+ explore.ready();
+ if(window.echoLab)echoLab.explore=explore;
+}
 function updateViewCard(){const el=$('view-card'),hide=imageOnly||openPanel==='drills'||(openPanel==='lessons'&&!!lessonPanel?.run); // during a lesson the panel names the view
  planeMap?.setEnabled(!hide&&$('plane-map').checked);
  const near=!hide&&active&&simViews?nearestView(active.pose,simViews):null;planeMap?.setCurrent(near?.score>=55?near.id:null);
@@ -686,12 +732,12 @@ addEventListener('hashchange',()=>applyLink(parseLink(location.hash)));
 // ---------------------------------------------------------------- theme: dark (default) or light chrome; the images stay on black
 {const THEME_KEY='cardiolab.theme.v1',b=$('theme-toggle'),sync=()=>{const light=document.documentElement.dataset.theme==='light';b.textContent=light?'Tema: claro':'Tema: oscuro';b.setAttribute('aria-pressed',String(light))};
  b.onclick=()=>{const light=document.documentElement.dataset.theme!=='light';if(light)document.documentElement.dataset.theme='light';else delete document.documentElement.dataset.theme;try{localStorage.setItem(THEME_KEY,light?'light':'dark')}catch{}sync()};sync()}
-const panels={lessons:$('lessons'),coach:$('coach'),drills:$('drills'),chd:$('chd'),physics:$('physics'),protocol:$('protocol'),funcion:$('funcion')};let drills=null,physics=null,protocol=null;let openPanel=null;
+const panels={lessons:$('lessons'),coach:$('coach'),drills:$('drills'),chd:$('chd'),physics:$('physics'),protocol:$('protocol'),funcion:$('funcion'),resolver:$('resolver')};let drills=null,physics=null,protocol=null;let openPanel=null;
 function showPanel(name){
  if(name!=='course'&&!$('tutor').hidden)$('course-toggle').click();
  for(const [k,el] of Object.entries(panels)){const on=k===name&&openPanel!==name;el.hidden=!on;$('tab-'+k).classList.toggle('active',on);$('tab-'+k).setAttribute('aria-expanded',String(on))}
  const leaving=openPanel;openPanel=name==='course'||openPanel===name?null:name;
- if(leaving==='coach'&&openPanel!=='coach')coach?.stop();if(leaving==='drills'&&openPanel!=='drills')drills?.stop();if(leaving==='chd'&&openPanel!=='chd')chd?.leave();if(openPanel==='chd')chd?.enter();if(leaving==='lessons'&&openPanel!=='lessons')lessonPanel?.leave();if(leaving==='physics'&&openPanel!=='physics')physics?.leave();if(openPanel==='physics')physics?.enter();if(openPanel==='protocol')protocol?.enter();if(leaving==='funcion'&&openPanel!=='funcion')fnlab?.leave();if(openPanel==='funcion')fnlab?.enter();else if(openPanel)fnlab?.suspend();
+ if(leaving==='coach'&&openPanel!=='coach')coach?.stop();if(leaving==='drills'&&openPanel!=='drills')drills?.stop();if(leaving==='chd'&&openPanel!=='chd')chd?.leave();if(openPanel==='chd')chd?.enter();if(leaving==='lessons'&&openPanel!=='lessons')lessonPanel?.leave();if(leaving==='physics'&&openPanel!=='physics')physics?.leave();if(openPanel==='physics')physics?.enter();if(openPanel==='protocol')protocol?.enter();if(leaving==='funcion'&&openPanel!=='funcion')fnlab?.leave();if(leaving==='resolver'&&openPanel!=='resolver')resolver?.leave();if(openPanel==='funcion')fnlab?.enter();else if(openPanel)fnlab?.suspend();
  if(!openPanel)setLink(null);
  $('practice-shell').classList.toggle('with-tutor',!!openPanel||!$('tutor').hidden);$('practice-shell').classList.toggle('with-drills',openPanel==='drills');updateViewCard();
 }
@@ -783,7 +829,8 @@ engine.ready.then(async()=>{
  updateViewCard();
  if(ready)requestSim(false);
  applyLink(parseLink(location.hash));
- tour=mountTour({auto:!location.hash}); // first visit only, and never over a direct link
+ mountExploreMode();
+ tour=mountTour({auto:!location.hash&&explore?.mode!=='explore'}); // first visit only, never over a direct link, and not over the Explore demonstration
  if(window.echoLab)echoLab.tour=tour;
 }).catch(e=>{console.error(e);status('Simulador eco no disponible: '+e.message,true);echoSource='synthetic';$('echo-source').value='synthetic'});
 syncControls();boot().catch(e=>{console.error(e);status('No se pudo iniciar: '+e.message,true)});
