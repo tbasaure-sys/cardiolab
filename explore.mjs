@@ -4,7 +4,7 @@
 // (it is the same state: nothing is copied). Resolver hides what would give the answer away.
 import {VIEW_INFO,planeAgreement,suggestManeuver} from './views.mjs';
 import {SWEEP_PATHS,buildSweep,sweepState,sweepPlace} from './sweep-engine.mjs';
-import {ANATOMY,ANATOMY_BY_ID,STATUS,searchAnatomy,entryOfMesh,planeRelation,evidence} from './anatomy-registry.mjs';
+import {ANATOMY,ANATOMY_BY_ID,STATUS,searchAnatomy,entryOfMesh,planeRelation,evidence,tissueName,groupByEvidence} from './anatomy-registry.mjs';
 import {ANATOMY_GROUPS} from './dissection.mjs';
 import {STAGES,transitionAt,stageStart,blendCamera} from './anatomy-transition.mjs';
 import {ecgValue} from './cycle.mjs';
@@ -44,7 +44,8 @@ export function mountExplore(api){
   <p class="ex-ref" id="ex-ref">Mallas: anatomía de referencia (estática) · cara de corte: volumen del simulador en la fase mostrada</p>
  </section>
  <div class="ex-split-handle" id="ex-handle" role="separator" aria-orientation="vertical" aria-label="Proporción corazón / imagen" tabindex="0"></div>
- <section class="ex-image" id="ex-image" aria-label="Imagen del plano"><div class="ex-slot" id="ex-image-slot"></div></section>
+ <section class="ex-image" id="ex-image" aria-label="Imagen del plano"><div class="ex-slot" id="ex-image-slot"></div><button id="ex-loupe-btn" class="ex-loupe-btn" aria-pressed="false" title="Lupa anatómica: amplía la imagen bajo el puntero y nombra lo que hay">Lupa</button></section>
+ <div class="ex-loupe" id="ex-loupe" hidden aria-hidden="true"><canvas width="176" height="176"></canvas><span id="ex-loupe-name"></span></div>
  <section class="ex-sweep" aria-label="Barrido anatómico">
   <div class="ex-sweep-head"><select id="ex-sweep-path" aria-label="Barrido"></select><div class="ex-seg" id="ex-kind"><button data-kind="fixed" title="La sonda no se mueve del sitio: solo cambian sus ángulos">Contacto fijo</button><button data-kind="tour" title="Las vistas de referencia, con el desplazamiento de la sonda entre ellas">Entre vistas</button></div><button id="ex-sweep-play" aria-label="Recorrer el barrido">▶</button></div>
   <div class="ex-track"><span id="ex-end0" class="ex-end"></span><div class="ex-rail"><input type="range" id="ex-sweep-t" min="0" max="1000" value="0" aria-label="Posición en el barrido"><div id="ex-stops" class="ex-stops"></div></div><span id="ex-end1" class="ex-end"></span></div>
@@ -71,15 +72,16 @@ export function mountExplore(api){
  function setMode(next,{save=true}={}){
   if(next===mode)return;const prev=mode;mode=next;if(save)store.set(MODE_KEY,next);
   for(const t of tabs){const on=t.dataset.mode===next;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on))}
-  stopStory(false);stopSweepPlay();
+  stopStory(false);stopSweepPlay();if(next!=='explore')setLoupe(false);
   if(next==='explore'){
    if(prev==='solve')api.imageOnly(false);api.closePanels();
    B.add('explore');B.remove('mode-solve');host.hidden=false;
    park(heart);park(scanSec);park(patientSec);$('ex-heart-slot').append(heart);$('ex-image-slot').append(scanSec);$('ex-thorax-slot').append(patientSec);
    api.dissect.setEnabled(true);api.dissect.setAmount(+$('ex-dissect').value/100);api.beam.setLevel(level);api.beam.setEnabled(true);
    if(api.mode()!=='echo')api.scanMode('echo');
+   const row=scanSec.querySelector('.scan-modes');if(row)row.insertBefore($('ex-loupe-btn'),row.querySelector(':scope>span:last-child'));
   }else{
-   B.remove('explore');host.hidden=true;unpark();api.dissect.setEnabled(false);api.beam.setLevel('complete');api.dissect.setEcho(0);
+   $('ex-image').append($('ex-loupe-btn'));B.remove('explore');host.hidden=true;unpark();api.dissect.setEnabled(false);api.beam.setLevel('complete');api.dissect.setEcho(0);
    B.toggle('mode-solve',next==='solve');
    if(next==='solve'){clearTarget();api.imageOnly(true);api.openSolve()}else{if(prev==='solve')api.imageOnly(false);api.closeSolve?.()}
   }
@@ -154,14 +156,45 @@ export function mountExplore(api){
  function clearTarget(){target=null;hunt=null;api.setTarget(null);api.guideText(null);renderCard()}
  function applySelectionStyle(){api.dissect.setIsolate($('ex-isolate').checked&&target?target.meshIds:null);api.dissect.setDim(!!target)}
  const selectedMeshIds=()=>target?target.meshIds:null;
- function relation(){if(!target)return null;const pose=api.pose();if(!pose)return null;const own=target.meshIds.filter(id=>id<39);
+ function relation(){return target?relationOf(target):null}
+ function relationOf(target){const pose=api.pose();if(!pose)return null;const own=target.meshIds.filter(id=>id<39);
   const rel=own.length?planeRelation(api.positions(own),pose,api.k()):null,keys=api.contents()||new Map();
   const inSector=own.some(id=>keys.has('mesh:'+id))||(target.valve&&keys.has('valve:'+target.valve));
   const labels=api.dissect.labelsInSector?.()||null,acoustic=labels&&target.tissueLabels.length?target.tissueLabels.some(l=>labels.has(l)):null;
   if(rel&&inSector&&!rel.crosses){rel.crosses=true;rel.distance=0}
   return {rel,ev:rel?evidence({crosses:rel.crosses,inSector,acoustic}):{level:inSector?2:-1,text:target.status==='noDisponible'?'Sin geometría en el atlas':acoustic?'Su tejido aparece en el sector (volumen acústico)':acoustic===false?'Su tejido no aparece en este corte':'Sin malla propia: se reconoce por sus relaciones'},inSector,acoustic}}
+ // «¿Qué estoy viendo?»: every catalogued structure related to the current plane, by level of evidence (never merged)
+ let whatOpen=false;
+ function whatList(){const items=[];for(const e of ANATOMY){if(e.category==='extracardíaca'&&e.id!=='liver')continue;if(e.meshIds.length&&e.meshIds.every(id=>entryOfMesh(id)!==e))continue; // parts of a larger mesh (outflow tracts, appendages, septum): no boundary of their own
+  const r=relationOf(e);if(!r||r.ev.level<0&&!r.rel)continue;items.push({entry:e,ev:r.ev,distance:r.rel?.distance??null})}
+  const g=groupByEvidence(items),chip=x=>`<button data-entry="${x.entry.id}" title="${esc(x.ev.text)}">${esc(x.entry.name)}${x.distance?` <small>${x.distance} mm</small>`:''}</button>`,sec=(t,a,cls)=>a.length?`<p class="micro ex-what-h ${cls}">${t}</p><div class="ex-what">${a.map(chip).join('')}</div>`:'';
+  return `<div class="ex-what-list">${sec('En la imagen (dentro del sector)',g.sector,'lv3')}${sec('El plano las cruza fuera del sector',g.outside,'lv1')}${sec('Cerca del plano, sin cortarlas',g.near,'lv0')}
+   <p class="micro">Tractos de salida, orejuelas y septo no tienen límite propio en el atlas: se reconocen por sus relaciones. Que el plano cruce una estructura no garantiza reconocerla: depende de la calidad de la imagen, el ángulo y la ganancia.</p></div>`}
+ // Lupa anatómica: the echo under the pointer magnified, with the structure (contour within 3 mm) or the tissue of the cut
+ let loupeOn=false;const lens=$('ex-loupe'),lensC=lens.querySelector('canvas'),lensG=lensC.getContext('2d');
+ function loupeAt(e){const sc=api.scanCanvas?.();if(!loupeOn||!sc||mode!=='explore')return;const r=sc.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){lens.hidden=true;return}
+  const kx=sc.width/r.width,ky=sc.height/r.height,src=64,W=lensC.width;lensG.fillStyle='#05080b';lensG.fillRect(0,0,W,W);
+  lensG.imageSmoothingEnabled=true;lensG.drawImage(sc,(e.clientX-r.left)*kx-src*kx/2,(e.clientY-r.top)*ky-src*ky/2,src*kx,src*ky,0,0,W,W);
+  lensG.strokeStyle='#ffd166';lensG.beginPath();lensG.moveTo(W/2-8,W/2);lensG.lineTo(W/2+8,W/2);lensG.moveTo(W/2,W/2-8);lensG.lineTo(W/2,W/2+8);lensG.stroke();
+  const at=api.imageAt?.(e.clientX,e.clientY),entry=at?.mesh!=null?entryOfMesh(at.mesh):null,tissue=tissueName(at?.label);
+  $('ex-loupe-name').innerHTML=!at?.inside?'Fuera del sector':`${entry?`<b>${esc(entry.name)}</b>`:at.meshName?`<b>${esc(at.meshName)}</b>`:''}${tissue?`<span>${esc(tissue)}</span>`:entry||at.meshName?'':'<span>Sin tejido del corte aquí</span>'}<small>${at.depthCm.toFixed(1).replace('.',',')} cm</small>`;
+  const left=Math.min(innerWidth-W-14,e.clientX+22),top=Math.max(8,Math.min(innerHeight-W-60,e.clientY-W-16));lens.style.left=left+'px';lens.style.top=top+'px';lens.hidden=false}
+ function setLoupe(on){loupeOn=!!on;const lb=document.getElementById('ex-loupe-btn');lb.setAttribute('aria-pressed',String(loupeOn));lb.classList.toggle('active',loupeOn);if(!loupeOn)lens.hidden=true}
+ host.querySelector('#ex-loupe-btn').onclick=()=>setLoupe(!loupeOn);
+ addEventListener('pointermove',loupeAt,{passive:true});addEventListener('pointerdown',loupeAt,{passive:true});
+ // temporal comparison: the same plane at end-diastole (largest ventricles) and end-systole (smallest), same settings
+ const cycleBox=document.createElement('div');cycleBox.className='ex-cycle';cycleBox.hidden=true;
+ cycleBox.innerHTML='<div class="chd-pair"><figure><canvas width="300" height="225"></canvas><figcaption>Telediástole</figcaption></figure><figure><canvas width="300" height="225"></canvas><figcaption>Telesístole</figcaption></figure></div><p class="micro"></p>';
+ async function compareCycle(){const pose=api.pose();if(!pose||!api.still)return;const note=cycleBox.querySelector('p');cycleBox.hidden=false;note.textContent='Generando…';
+  let ed=0,es=0,lo=Infinity,hi=-Infinity;for(let i=0;i<80;i++){const p=i/80,c=api.contraction(p);if(c<lo){lo=c;ed=p}if(c>hi){hi=c;es=p}}
+  const [a,b]=cycleBox.querySelectorAll('canvas'),w=a.width,h=a.height;
+  try{const [A,S]=[await api.still(pose,ed,w,h),await api.still(pose,es,w,h)];a.getContext('2d').drawImage(A,0,0);b.getContext('2d').drawImage(S,0,0);
+   note.textContent=`Mismo plano y ajustes; fase ${Math.round(ed*100)} % (telediástole) frente a ${Math.round(es*100)} % (telesístole) del ciclo del simulador.`}
+  catch{note.textContent='No se pudo generar la comparación.'}}
  function renderCard(){const c=$('ex-card');
-  if(!target){const id=current&&VIEW_INFO[current]?current:null;c.innerHTML=id?`<div class="ex-card-title"><span class="ex-badge">${VIEW_INFO[id].short}</span><strong>${esc(VIEW_INFO[id].name)}</strong></div><p>${esc(VIEW_INFO[id].goal)}</p><p class="micro">Toca un nombre en el corazón o busca una estructura para seguirla al mover el plano.</p>`:`<p class="micro">Elige una vista a la izquierda, o busca una estructura.</p>`;return}
+  if(!target){const id=current&&VIEW_INFO[current]?current:null;c.innerHTML=id?`<div class="ex-card-title"><span class="ex-badge">${VIEW_INFO[id].short}</span><strong>${esc(VIEW_INFO[id].name)}</strong></div><p>${esc(VIEW_INFO[id].goal)}</p><p class="micro">Toca un nombre en el corazón o busca una estructura para seguirla al mover el plano.</p>`:`<p class="micro">Elige una vista a la izquierda, o busca una estructura.</p>`;
+   c.insertAdjacentHTML('beforeend',`<div class="ex-find"><button id="ex-what" aria-expanded="${whatOpen}">¿Qué estoy viendo?</button><button id="ex-cycle" title="Telediástole y telesístole del mismo plano, lado a lado">Diástole y sístole</button></div>${whatOpen?whatList():''}`);c.append(cycleBox);c.querySelector('#ex-what').onclick=()=>{whatOpen=!whatOpen;renderCard()};c.querySelector('#ex-cycle').onclick=compareCycle;for(const b of c.querySelectorAll('[data-entry]'))b.onclick=()=>setTarget(ANATOMY_BY_ID[b.dataset.entry]);return}
   const r=relation(),targets=api.views()||{},rec=target.recommendedViews.filter(v=>targets[v]);
   const where=!r?'':r.rel?(r.rel.crosses?'':`<span class="warn">a ${r.rel.distance} mm del corte</span>`):'';
   c.innerHTML=`<div class="ex-card-title"><span class="ex-badge st-${target.status}">${esc(STATUS[target.status])}</span><strong>${esc(target.name)}</strong><button class="ex-icon" id="ex-unselect" aria-label="Quitar la selección">×</button></div>

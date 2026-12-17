@@ -177,3 +177,27 @@ body.mode-solve .beam-labels{display:none}
 .ex-story[hidden],.guide-strip[hidden],.ex-toast[hidden]{display:none!important}
 .explore .view.anatomy .view-foot{display:none}
 #explore.thorax-big .ex-thorax{width:min(62%,460px);right:50%;transform:translateX(50%);top:6%}
+/* «¿Qué estoy viendo?» and the magnifier */
+.ex-what-list{margin-top:6px}.ex-what-h{margin:8px 0 3px;font-weight:600}.ex-what-h.lv3{color:#c8f5ea}.ex-what-h.lv1{color:var(--muted)}.ex-what-h.lv0{color:var(--ex-warn)}
+.ex-what{display:flex;flex-wrap:wrap;gap:4px}.ex-what button{font-size:11px;padding:3px 8px}.ex-what button small{color:var(--muted);font-size:10px}
+.ex-loupe-btn{font-size:11px;padding:4px 8px}#ex-image>.ex-loupe-btn{display:none}
+.ex-loupe-btn.active{border-color:var(--ex-sel);color:#ffe7a6}
+.ex-loupe{position:fixed;z-index:40;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px}
+.ex-loupe canvas{width:176px;height:176px;border-radius:50%;border:2px solid var(--ex-sel);box-shadow:0 8px 28px #000c;background:#05080b}
+.ex-loupe span{display:flex;flex-direction:column;align-items:center;background:#101923f2;border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:11px;color:var(--ink);text-align:center;max-width:220px}
+.ex-loupe span b{color:#ffe7a6;font-weight:600}.ex-loupe span small{color:var(--muted);font-size:10px}
+.ex-loupe[hidden]{display:none!important}
+/* Resolver: challenge tabs, options and progress */
+.rs-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 2px}.rs-tabs button{font-size:11px;padding:5px 9px;background:none}
+.rs-tabs button[aria-selected=true]{border-color:var(--accent);color:#c9fff4;background:#12302d}
+.rs-card[hidden]{display:none}.rs-task{font-size:13px;line-height:1.5;margin:8px 0}
+.rs-options{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.rs-options button{font-size:12px}
+.rs-options button.ok{border-color:var(--accent);color:#c9fff4}.rs-options button.bad{border-color:#f4a261;color:#ffd0b0}
+.rs-comp{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(60px,1fr) 44px;gap:8px;align-items:center;font-size:12px;margin:5px 0}
+.rs-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.rs-bar i{display:block;height:100%;background:var(--accent)}
+.rs-comp b{text-align:right;font:11px Consolas,monospace}.rs-next{font-size:13px;margin:12px 0 6px}.rs-next small{color:var(--muted)}
+:root[data-theme=light] .rs-tabs button[aria-selected=true]{background:#d6f1eb;color:#0a5a4e}
+/* Cardiopatías: normal and lesion in the same plane */
+.chd-compare{margin:10px 0}.chd-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px;margin-top:8px}.chd-pair[hidden]{display:none}
+.chd-pair figure{margin:0}.chd-pair canvas{width:100%;height:auto;border-radius:6px;background:#05080b;display:block}
+.chd-pair figcaption{font-size:11px;color:var(--muted);text-align:center;margin-top:3px}

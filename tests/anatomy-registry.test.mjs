@@ -1,7 +1,7 @@
 // Anatomy registry (anatomy-registry.mjs): stable ids, honest statuses, views that exist, search, the relation of a
 // structure to the imaging plane and the four levels of evidence kept apart.
 import test from 'node:test';import assert from 'node:assert/strict';
-import {ANATOMY,ANATOMY_BY_ID,STATUS,searchAnatomy,entryOfMesh,planeRelation,evidence} from '../anatomy-registry.mjs';
+import {ANATOMY,ANATOMY_BY_ID,STATUS,searchAnatomy,entryOfMesh,planeRelation,evidence,groupByEvidence,tissueName} from '../anatomy-registry.mjs';
 import {VIEW_INFO} from '../views.mjs';
 import {LABEL} from '../tissue.mjs';
 
@@ -45,4 +45,16 @@ test('four levels of evidence, never merged',()=>{
  assert.equal(evidence({crosses:true,inSector:false}).level,1);
  assert.equal(evidence({crosses:true,inSector:true,acoustic:false}).level,2);
  const top=evidence({crosses:true,inSector:true,acoustic:true});assert.equal(top.level,3);assert.match(top.text,/calidad de la imagen/,'recognising it is not claimed');
+});
+
+test('«¿Qué estoy viendo?»: in the image, crossed outside the sector, near — kept apart and in registry order',()=>{
+ const it=(id,level,distance=null)=>({entry:ANATOMY_BY_ID[id],ev:{level},distance});
+ const g=groupByEvidence([it('mitral',3,0),it('lv',2,0),it('ra',1,0),it('rupv',0,5),it('lpa',0,40)]);
+ assert.deepEqual(g.sector.map(x=>x.entry.id),['lv','mitral'],'chambers before valves');
+ assert.deepEqual(g.outside.map(x=>x.entry.id),['ra']);assert.deepEqual(g.near.map(x=>x.entry.id),['rupv'],'far structures are not listed');
+});
+
+test('every tissue label of the acoustic volume has a name for the magnifier (air has none)',()=>{
+ for(const [k,v] of Object.entries(LABEL))if(k!=='AIR')assert.ok(tissueName(v),k);
+ assert.equal(tissueName(LABEL.AIR),null);assert.equal(tissueName(null),null);
 });

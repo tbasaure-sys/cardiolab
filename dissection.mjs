@@ -124,6 +124,8 @@ export function mountDissection({THREE,view,byId,engine,scan,heartIds}){
   labelsInSector(){const c=cache.get(sectionShown);if(!c||!pose||!grid)return null;if(c.set)return c.set;const set=new Set(),half=pose.sector*Math.PI/360;
    for(let j=0;j<grid.ny;j+=2)for(let i=0;i<grid.nx;i+=2){const x=grid.x0+i*grid.step,y=grid.y0+j*grid.step;if(y<=0||Math.hypot(x,y)>pose.depth||Math.abs(Math.atan2(x,y))>half)continue;set.add(c.labels[j*grid.nx+i])}
    c.set=set;return set},
+  // tissue label of the shown cut face at a point of the plane (x lateral, y depth, metres); null outside the cut grid
+  labelAt(x,y){const c=cache.get(sectionShown);if(!c||!grid)return null;const i=Math.round((x-grid.x0)/grid.step),j=Math.round((y-grid.y0)/grid.step);if(i<0||j<0||i>=grid.nx||j>=grid.ny)return null;return c.labels[j*grid.nx+i]},
   get centre(){return centre},get radius(){return radius},get shownPhase(){return sectionShown},get cached(){return cache.size}
  };
 }
