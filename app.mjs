@@ -178,7 +178,7 @@ function accept(msg){
     beam?.update(active,selected);beam?.track(msg.pose,scanYSign(msg.state.preset,pediatricDisplay));updateViewCard();showBeamPath();guide?.update(msg.pose,msg.state);if(openPanel==='protocol')protocol?.update();
     for(const v of views)updateView(v,msg.pose);renderScan();renderStructures();$('latency').textContent=`${Math.round(active.elapsed)} ms`;
     status(frozen?'Plano congelado':(sweeping?'Barrido de sonda':'Vistas sincronizadas'));$('marker-clock').textContent=`Marcador ${Math.round(markerClock(msg.pose.u))||12} h`;coach?.update();$('depth-readout').textContent=realEcho()?'Vídeo':cmText(msg.pose.depth);
-    tutor?.observe(teachingSnapshot());references?.update({...teachingSnapshot(),frozen});explore?.onSlice(msg);resolver?.onSlice(msg);
+    tutor?.observe(teachingSnapshot());references?.update({...teachingSnapshot(),frozen});explore?.onSlice(msg);resolver?.onSlice(msg);chd?.onSlice?.(msg);
     if(recording)poseLog.push({t:performance.now()-recording.start,pose:msg.pose,controls:msg.state,display:displaySnapshot()});
   }dispatch();
 }
@@ -692,6 +692,13 @@ function mountExploreMode(){
   setCamera:c=>{if(!c)return;v.camera.position.set(...c.pos);v.orbit.target.set(...c.target);v.camera.up.set(...c.up);v.camera.lookAt(v.orbit.target)},
   anatomicalFraming:()=>({pos:[.18,-.33,.11],target:[-.012,0,.012],up:[0,0,1]}),faceOnFraming,
   frameShift:sep=>{const p=active?.pose;if(!p)return;const k=dissect.radius*.95/p.depth*sep;beam.setFrame(p.u.map(x=>x*k),1+.85*sep)},
+  // what lies under a point of the image (magnifier): the contour of an atlas structure within 3 mm, and the tissue of the
+  // shown cut face (dissection labelAt), in the plane of the frame on screen
+  imageAt:(clientX,clientY)=>{if(!active||!projection)return null;const r=scan.getBoundingClientRect(),[x,y]=screenToPlane(projection,clientX-r.left,clientY-r.top),inside=inSector(x,y,active.pose);
+   let best=.003,mesh=null;if(inside)for(const cut of active.visible){const a=cut.segments;for(let i=0;i<a.length;i+=4){const ax=a[i],ay=a[i+1],dx=a[i+2]-ax,dy=a[i+3]-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(x-ax-t*dx,y-ay-t*dy);if(d<best){best=d;mesh=cut.id}}}
+   return {x,y,inside,mesh,meshName:mesh!=null?byId.get(mesh)?.name:null,label:inside?dissect.labelAt(x,y):null,depthCm:Math.hypot(x,y)*BODY.k*100}},
+  scanCanvas:()=>scan,
+  still:(pose,phase,w,h)=>stillOf(pose,scanYSign(state.preset,pediatricDisplay),w,h,phase),
   selectMesh,positions:ids=>ids.map(id=>byId.get(id)?.positions).filter(Boolean),k:()=>BODY.k,contents:()=>beam?.contents(),
   setTarget:p=>setTargetPose(p),imageOnly:on=>setImageOnly(on),
   closePanels:()=>{if(openPanel)showPanel(openPanel)},openSolve:()=>{if(openPanel!=='resolver')showPanel('resolver')},closeSolve:()=>{if(openPanel==='resolver')showPanel('resolver')},
@@ -700,10 +707,11 @@ function mountExploreMode(){
   phase:()=>phase,setPhase:p=>{phase=((p%1)+1)%1;dop.beat=phase},stepPhase:d=>{const N=CINE_PHASES;phase=(((Math.floor(phase*N)+d)%N+N)%N+.5)/N;dop.beat=phase},contraction:p=>ventricularContraction(p),
   guideStrip:()=>{},guideText:guideStrip});
  resolver=mountResolver({host:$('resolver'),engine,views:()=>simViews,state:()=>({...state}),pose:()=>active?.pose||null,ySign:w=>scanYSign(w||state.preset,pediatricDisplay),
-  still:async(t,ySign,w,h)=>{syncEngine();const frame=await engine.renderOnce(t,{phase:.05,lines:168});const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#05080b';g.fillRect(0,0,w,h);const img=g.createImageData(w,h);scanConvert(frame,img,simProjection(w,h,t,ySign),1);g.putImageData(img,0,0);return c},
-  showPanel:k=>showPanel(k),setTarget:p=>setTargetPose(p),imageOnly:on=>setImageOnly(on),reveal:()=>{setImageOnly(false)},go:id=>goToView(id),bodyScale:()=>BODY.k,status});
+  still:(t,ySign,w,h)=>stillOf(t,ySign,w,h),
+  showPanel:k=>showPanel(k),setTarget:p=>setTargetPose(p),imageOnly:on=>setImageOnly(on),reveal:()=>{setImageOnly(false)},go:id=>goToView(id),bodyScale:()=>BODY.k,status,
+  apply:(st,o)=>applyState(st,o),positions:ids=>ids.map(id=>byId.get(id)?.positions).filter(Boolean),contents:()=>beam?.contents()});
  explore.ready();
- if(window.echoLab)echoLab.explore=explore;
+ if(window.echoLab){echoLab.explore=explore;echoLab.resolver=resolver}
 }
 function updateViewCard(){const el=$('view-card'),hide=imageOnly||openPanel==='drills'||(openPanel==='lessons'&&!!lessonPanel?.run); // during a lesson the panel names the view
  planeMap?.setEnabled(!hide&&$('plane-map').checked);
@@ -763,6 +771,8 @@ function aimDopplerAtPoint(point){const p=poseFromState(state),q=point.map((v,i)
 function waitApplied(timeout=10000){return new Promise(res=>{const t0=performance.now(),camKey=()=>views.map(v=>[...v.camera.position.toArray(),...v.camera.quaternion.toArray()].map(x=>x.toFixed(6)).join()).join('|');
  let last=null,still=0;const settle=()=>{const k=camKey();still=k===last?still+1:0;last=k;if(still>=3||performance.now()-t0>timeout)requestAnimationFrame(()=>res(active?.id===revision));else requestAnimationFrame(settle)};
  const f=()=>{if((active&&active.id===revision&&!busy)||performance.now()-t0>timeout)requestAnimationFrame(settle);else setTimeout(f,25)};f()})}
+// still of the simulated echo of a plane (Resolver target, comparison normal / lesion): same engine settings as the live image
+async function stillOf(t,ySign,w,h,phase=.05){syncEngine();const frame=await engine.renderOnce(t,{phase,lines:168});const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#05080b';g.fillRect(0,0,w,h);const img=g.createImageData(w,h);scanConvert(frame,img,simProjection(w,h,t,ySign),1);g.putImageData(img,0,0);return c}
 // deterministic still of the simulated echo for a state and cardiac phase (export): no wall clock involved
 async function renderEchoStill(st,ph,w,h){const p=poseFromState(st),ySign=scanYSign(st.preset,pediatricDisplay);syncEngine();const frame=await engine.renderOnce(p,{phase:ph,lines:168});
  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#05080b';g.fillRect(0,0,w,h);const img=g.createImageData(w,h);scanConvert(frame,img,simProjection(w,h,p,ySign),1);g.putImageData(img,0,0);return c}
@@ -811,7 +821,7 @@ engine.ready.then(async()=>{
   setFunction:async spec=>{await engine.setFunction(spec);dop.key='';updatePatientUI();requestSim(false);requestSpectrum()},
   truth:()=>engine.functionTruth({rvPlane:simViews?.a4cRV?{origin:simViews.a4cRV.origin,n:simViews.a4cRV.n}:null,fsPose:simViews?.psaxPM?{origin:simViews.psaxPM.origin,u:simViews.psaxPM.u,d:simViews.psaxPM.d,n:simViews.psaxPM.n,depth:simViews.psaxPM.depth,sector:simViews.psaxPM.sector||80}:null}),
   advect:(points,from,to)=>engine.advect(points,from,to)});
- chd=mountCHD({...common,host:$('chd'),study:()=>study,exam:()=>exam,onVariant:(spec,reveal)=>{chdVariantKey=spec.id+JSON.stringify(spec.params||{});setLesionMarker(reveal?lesionPosition(spec.id):null);requestSim(false);requestSpectrum()},colorOnLesion:id=>focusColorOn(lesionPosition(id)),cwOnLesion:id=>cwOnLesion(id)});
+ chd=mountCHD({...common,host:$('chd'),still:(w,h)=>active?stillOf(active.pose,scanYSign(state.preset,pediatricDisplay),w,h):null,study:()=>study,exam:()=>exam,onVariant:(spec,reveal)=>{chdVariantKey=spec.id+JSON.stringify(spec.params||{});setLesionMarker(reveal?lesionPosition(spec.id):null);requestSim(false);requestSpectrum()},colorOnLesion:id=>focusColorOn(lesionPosition(id)),cwOnLesion:id=>cwOnLesion(id)});
  planeMap=mountPlaneMap({view:views[1],targets:simViews,info:VIEW_INFO,onGo:goToView,core:['plax','psaxAV','psaxMV','psaxPM','a4c','a5c','a2c','a3c','sc4c','scSAX','ssn']});
  study=mountStudy({onRoute:setLink,copyLink,bedsideFigure:$('bedside-figure'),host:chd.host,figure:$('study-figure'),engine,views:simViews,landmarks:()=>engine.landmarks,patient:()=>patient,ySign:w=>scanYSign(w,pediatricDisplay),freq:()=>display.freq,bodyScale:()=>BODY.k,
   onVariant:spec=>{chdVariantKey=spec.id+JSON.stringify(spec.params||{});setLesionMarker(null);requestSim(false);requestSpectrum()},status:t=>status(t),goLive:p=>{setEchoMode();goToView(p.view||'psaxAV')}});

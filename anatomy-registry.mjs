@@ -89,3 +89,20 @@ export function evidence({crosses,inSector,acoustic}){
  if(acoustic==null)return {level:2,text:'Dentro del sector'};
  return {level:3,text:'Dentro del sector y en el modelo acústico · reconocerla depende de la calidad de la imagen'};
 }
+
+// Names of the tissue labels of the acoustic volume (tissue.mjs LABEL): what the magnifier names under the pointer.
+const L=LABEL;
+export const TISSUE_NAMES={[L.SOFT]:'Tejido blando',[L.LUNG]:'Pulmón',[L.BONE]:'Hueso',[L.LIVER]:'Hígado',[L.FAT]:'Grasa',[L.CARTILAGE]:'Cartílago',
+ [L.LV_MYO]:'Miocardio del VI',[L.RV_MYO]:'Miocardio del VD',[L.LA_WALL]:'Pared de la AI',[L.RA_WALL]:'Pared de la AD',[L.PAPILLARY]:'Músculo papilar',
+ [L.LV_BLOOD]:'Cavidad del VI',[L.RV_BLOOD]:'Cavidad del VD',[L.LA_BLOOD]:'Cavidad de la AI',[L.RA_BLOOD]:'Cavidad de la AD',[L.AO_BLOOD]:'Luz aórtica',[L.PA_BLOOD]:'Luz de la arteria pulmonar',
+ [L.CAVA_BLOOD]:'Luz de una vena cava',[L.PV_BLOOD]:'Luz de una vena pulmonar',[L.CORONARY]:'Arteria coronaria',[L.CS_BLOOD]:'Seno coronario',[L.VESSEL_WALL]:'Pared vascular',
+ [L.MITRAL]:'Válvula mitral',[L.TRICUSPID]:'Válvula tricúspide',[L.AORTIC_VALVE]:'Válvula aórtica',[L.PULMONARY_VALVE]:'Válvula pulmonar',
+ [L.PERICARDIUM]:'Pericardio',[L.EFFUSION]:'Derrame pericárdico',[L.SKIN]:'Piel',[L.SUBCUT]:'Tejido subcutáneo',[L.MUSCLE]:'Músculo de la pared torácica',[L.THROMBUS]:'Trombo',
+ [L.MEDIASTINUM]:'Mediastino',[L.FOSSA]:'Fosa oval',[L.THYMUS]:'Timo'};
+export const tissueName=label=>label==null||label===L.AIR?null:TISSUE_NAMES[label]||null;
+// «¿Qué estoy viendo?»: structures of the current plane by level of evidence (pure). items: [{entry, ev:{level}, distance}]
+//  sector: inside the image (levels 2–3) · outside: the plane crosses it outside the sector (1) · near: within `nearMm` of
+//  the plane (0). Order: the registry's own order (chambers first), so the list reads the same every time.
+export function groupByEvidence(items,nearMm=8){const order=new Map(ANATOMY.map((e,i)=>[e.id,i])),by=a=>a.sort((x,y)=>order.get(x.entry.id)-order.get(y.entry.id));
+ return {sector:by(items.filter(x=>x.ev.level>=2)),outside:by(items.filter(x=>x.ev.level===1)),near:by(items.filter(x=>x.ev.level===0&&x.distance!=null&&x.distance<=nearMm))};
+}
