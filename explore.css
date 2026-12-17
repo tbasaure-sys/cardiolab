@@ -1,0 +1,179 @@
+/* Modo Explorar (explore.mjs): the heart large, the image beside it, the views at the left, one clock at the bottom.
+   Colour has one meaning each: teal = CardioLab / controls, cyan = the ultrasound plane, amber = the selected structure. */
+.mode-switch{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:8px;margin:0 auto 0 26px}
+.mode-switch button{border:0;background:none;padding:6px 14px;border-radius:6px;font-size:13px;color:var(--muted)}
+.mode-switch button.active{background:#173a36;color:#c9fff4}
+#explore[hidden]{display:none!important}
+:root:not([data-theme=light]) body.explore{--bg:#080d13;--surface:#101923;--ex-surface2:#162331;--ink:#f0f5f9;--muted:#a3b4c5;--accent:#45d8c0;background:#080d13}
+body.explore{--ex-plane:#66e3f2;--ex-sel:#ffd166;--ex-warn:#f4a261;--ex-surface2:var(--surface)}
+body.explore main{padding:0}
+body.explore .windows,body.explore .course-bar,body.explore .practice-shell,body.explore>main>footer,body.explore #layout-toggle{display:none!important}
+#explore{--ex-hfr:55fr;--ex-ifr:45fr;display:grid;grid-template-columns:var(--ex-nav,236px) minmax(0,var(--ex-hfr)) 8px minmax(0,var(--ex-ifr));
+ grid-template-rows:minmax(0,1fr) auto auto;grid-template-areas:"nav heart handle image" "nav sweep sweep card" "trans trans trans trans";height:calc(100dvh - var(--ex-hdr,70px));min-height:520px;background:var(--bg)}
+#explore.nav-closed{--ex-nav:40px}
+#explore.nav-closed .ex-nav>*:not(.ex-nav-head){display:none}#explore.nav-closed .ex-nav-head .eyebrow{display:none}
+/* navigation */
+.ex-nav{grid-area:nav;overflow:auto;border-right:1px solid var(--line);padding:10px 12px 16px;display:flex;flex-direction:column;gap:14px;background:var(--surface)}
+.ex-nav-head{display:flex;align-items:center;justify-content:space-between}
+.ex-icon{background:none;border:0;padding:2px 8px;font-size:16px;color:var(--muted);line-height:1}
+.ex-views{display:flex;flex-direction:column;gap:9px}
+.ex-win{display:flex;flex-direction:column;gap:2px}
+.ex-win-name{font-size:11px;font-weight:650;color:var(--ink);margin:2px 0 2px}
+.ex-win button{text-align:left;background:none;border:0;border-left:2px solid transparent;border-radius:0 5px 5px 0;padding:4px 8px;font-size:12px;color:var(--muted);line-height:1.3}
+.ex-win button b{display:inline-block;min-width:66px;font-weight:600;font-size:10px;letter-spacing:.4px;color:#7fa9a2}
+.ex-win button:hover{background:var(--ex-surface2);color:var(--ink)}
+.ex-win button.active{border-left-color:var(--accent);background:#12302d;color:#dffbf5}
+.ex-search{display:flex;flex-direction:column;gap:6px}
+.ex-search input{background:#0b141b;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:8px 10px}
+.ex-results{display:flex;flex-direction:column;gap:2px}
+.ex-results button{display:flex;justify-content:space-between;gap:6px;text-align:left;background:none;border:0;padding:5px 8px;font-size:12px}
+.ex-results button small{color:var(--muted);font-size:10px}
+.ex-results button.active{background:#3a3112;color:#ffe7a6}
+.ex-layers summary{cursor:pointer;font-size:12px;color:var(--muted)}
+.ex-groups{display:flex;flex-direction:column;gap:3px;margin:6px 0}
+.ex-check{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.ex-seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.ex-seg button{border:0;border-radius:0;background:none;padding:5px 9px;font-size:11px;color:var(--muted)}
+.ex-seg button+button{border-left:1px solid var(--line)}
+.ex-seg button.active{background:#173a36;color:#c9fff4}
+.ex-level{display:flex;flex-direction:column;gap:6px}
+/* heart and image */
+.ex-heart,.ex-image{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
+.ex-heart{grid-area:heart}.ex-image{grid-area:image;border-left:1px solid var(--line)}
+.ex-slot{flex:1;min-height:0;display:flex}
+.ex-slot>.view{flex:1;min-width:0;border:0!important}
+.explore .view.anatomy>.view-heading{display:none}
+.explore .view.anatomy .viewport{background:radial-gradient(ellipse at 50% 42%,#111d28 0,#080d13 72%)}
+.explore .view.scan .scan-foot,.explore #echo-source,.explore #beat-speed,.explore #breath,.explore #video-controls,.explore #dop-tools,.explore #color-tools,.explore #ask-pixel{display:none!important}
+.explore .view.scan>.view-heading{height:38px;padding:8px 12px}
+.ex-heart-tools{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;padding:6px 10px;border-top:1px solid var(--line);background:var(--surface);z-index:4}
+.ex-dissect{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);background:#0b141bcc;border:1px solid var(--line);border-radius:8px;padding:6px 10px;backdrop-filter:blur(4px)}
+.ex-dissect input{width:min(220px,28vw);accent-color:var(--ex-plane)}
+.ex-buttons{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.ex-buttons button{font-size:11px;padding:6px 10px;background:#0b141bcc;backdrop-filter:blur(4px)}
+.ex-buttons button[aria-pressed=true]{border-color:var(--ex-plane);color:#d9fbff}
+.ex-primary{background:#145d53!important;border-color:#2aa594!important;color:#eafffb!important}
+.ex-ref{position:absolute;right:12px;bottom:calc(var(--ex-tools-h,46px) + 8px);max-width:44%;text-align:right;margin:0;font-size:10px;color:#71889a;pointer-events:none;z-index:3}
+.explore #beam-path{bottom:auto;top:8px}
+.ex-thorax{position:absolute;right:12px;top:12px;width:clamp(150px,22%,230px);aspect-ratio:1;z-index:4;opacity:var(--ex-thorax-o,1);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0a1016;box-shadow:0 6px 20px #0008;transition:opacity .2s}
+.ex-thorax .view{height:100%}
+.ex-thorax .view-heading{height:26px;padding:4px 8px;font-size:10px}.ex-thorax .view-heading button,.ex-thorax .view-foot,.ex-thorax .axis-label{display:none}
+.ex-thorax .probe-where,.ex-thorax .patient-guide,.ex-thorax .pg-inset{display:none!important}
+body.ex-no-thorax .ex-thorax{display:none}
+.ex-split-handle{grid-area:handle;cursor:col-resize;background:linear-gradient(90deg,transparent 3px,var(--line) 3px,var(--line) 5px,transparent 5px)}
+.ex-split-handle:hover,.ex-split-handle:focus-visible{background:linear-gradient(90deg,transparent 2px,var(--accent) 2px,var(--accent) 6px,transparent 6px);outline:0}
+/* sweep */
+.ex-sweep{grid-area:sweep;padding:10px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px;min-width:0}
+.ex-sweep-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ex-sweep-head select{background:#0b141b;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 8px;max-width:100%}
+#ex-sweep-play{padding:5px 12px}
+.ex-track{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.ex-end{font-size:10px;color:var(--muted);max-width:120px;line-height:1.25}
+.ex-end:last-child{text-align:right}
+.ex-rail{position:relative;padding-bottom:20px}
+.ex-rail input{width:100%;accent-color:var(--ex-plane);height:22px}
+.ex-stops{position:absolute;left:8px;right:8px;bottom:0;height:20px}
+.ex-stops button{position:absolute;transform:translateX(-50%);font-size:9px;padding:2px 5px;background:var(--ex-surface2);white-space:nowrap}
+.ex-stops button.weak{border-style:dashed;color:var(--ex-warn)}
+.ex-sweep-text{margin:0;font-size:12px;line-height:1.45;color:var(--ink);min-height:34px}
+.ex-sweep-text small{color:var(--muted);font-size:11px}
+.explore .warn{color:var(--ex-warn)}
+/* card */
+.ex-card{grid-area:card;padding:10px 14px;border-top:1px solid var(--line);border-left:1px solid var(--line);overflow:auto;max-height:30vh;font-size:12px;line-height:1.5}
+.ex-card p{margin:5px 0}
+.ex-card-title{display:flex;gap:8px;align-items:center}
+.ex-card-title strong{font-size:14px;flex:1}
+.ex-badge{font-size:10px;padding:2px 7px;border-radius:10px;background:var(--ex-surface2);color:var(--muted);border:1px solid var(--line);white-space:nowrap}
+.ex-badge.st-parametrica,.ex-badge.st-aproximada{color:#ffd9a6}.ex-badge.st-noDisponible{color:#ff9c86}
+.ex-ev{color:var(--muted)}.ex-ev.lv3,.ex-ev.lv2{color:#c8f5ea}.ex-ev.lv0{color:var(--ex-warn)}
+.ex-recs,.ex-find{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.ex-recs button{font-size:10px;padding:3px 7px}
+.ex-find button{font-size:12px}
+.ex-hunt{color:var(--ex-sel)}
+/* transport: the one clock of the heart, the image and the cut face */
+.ex-transport{grid-area:trans;display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--line);background:var(--surface)}
+.ex-transport select{background:#0b141b;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px}
+#ex-play{min-width:40px}
+#ex-ecg{flex:1;min-width:120px;height:34px;cursor:ew-resize;background:#071015;border-radius:6px;touch-action:none}
+.ex-phase{font:11px Consolas,monospace;color:var(--muted);min-width:118px}
+/* «Del corazón a la imagen» */
+.ex-story{grid-row:2;grid-column:2/5;z-index:5;background:var(--surface);border-top:1px solid var(--ex-plane);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.ex-story-top{display:flex;gap:12px;align-items:baseline}
+.ex-story-top strong{color:#d9fbff;white-space:nowrap}.ex-story-top span{flex:1;color:var(--muted);font-size:12px}
+.ex-chips{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px}
+.ex-chips button{font-size:10px;padding:4px 7px;white-space:nowrap;background:none}
+.ex-chips button.active{border-color:var(--ex-plane);color:#d9fbff;background:#0f2a30}
+.ex-story-ctl{display:flex;gap:8px;align-items:center}
+.ex-story-ctl input{flex:1;accent-color:var(--ex-plane)}
+body.ex-story-on .ex-sweep{visibility:hidden}
+body.ex-intro .ex-heart-tools,body.ex-intro .ex-nav{opacity:.45;transition:opacity .3s}
+.ex-toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#123a35;border:1px solid #2aa594;color:#eafffb;padding:10px 16px;border-radius:8px;z-index:30;box-shadow:0 8px 30px #000a;max-width:min(560px,90vw);font-size:13px}
+/* search strip over the image (Guiarme / Dejarme intentarlo), in any mode */
+.guide-strip{position:absolute;left:10px;right:10px;top:8px;z-index:6;display:flex;gap:8px;align-items:center;background:#1d1a0dee;border:1px solid #8a7430;color:#ffe7a6;border-radius:8px;padding:7px 10px;font-size:12px}
+.guide-strip span{flex:1}.guide-strip button{font-size:11px;padding:3px 8px;background:none}
+.guide-strip.done{background:#0f2b26ee;border-color:#2aa594;color:#c9fff4}
+/* Resolver */
+.resolver .rs-head h2{margin:4px 0 6px;font-size:17px}
+.rs-card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0}
+.rs-card h3{margin:0 0 6px;font-size:14px}.rs-card p{font-size:12px;line-height:1.5;margin:5px 0}
+.rs-target canvas{width:100%;height:auto;border-radius:6px;background:#05080b;display:block}
+.rs-actions,.rs-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rs-score b{font-size:18px}.rs-score.lv-excelente b,.rs-score.lv-bien b{color:var(--accent)}.rs-score.lv-cerca b{color:#ffd166}.rs-score.lv-lejos b{color:#f4a261}
+body.mode-solve .beam-labels{display:none}
+/* medium widths: the views become a strip above the pictures */
+@media (max-width:1100px){
+ #explore{grid-template-columns:minmax(0,var(--ex-hfr)) 8px minmax(0,var(--ex-ifr));grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"nav nav nav" "heart handle image" "sweep sweep card" "trans trans trans"}
+ .ex-nav{flex-direction:row;align-items:flex-start;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--line);padding:8px 10px;gap:16px;max-height:132px;overflow:auto}
+ .ex-nav-head{display:none}.ex-views{flex-direction:row;gap:14px}.ex-win{min-width:max-content}
+ .ex-win button{padding:2px 6px;font-size:11px}.ex-win button b{min-width:0;margin-right:4px}
+ .ex-search{min-width:200px}.ex-layers,.ex-level{min-width:max-content}
+ .ex-story{grid-column:1/4;grid-row:3}
+ .ex-nav{max-height:108px}
+ .ex-heart-tools{flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:5px 8px}
+ .ex-dissect{flex:none;padding:4px 8px}.ex-dissect input{width:110px}
+ .ex-buttons{flex-wrap:nowrap}.ex-buttons button{white-space:nowrap;font-size:10px;padding:5px 8px}
+ .ex-thorax{width:118px}
+ .ex-sweep-head select{max-width:min(320px,55%)}
+ .ex-sweep{padding:8px 12px;gap:4px}.ex-sweep-text{min-height:0}
+}
+/* phones, portrait: one column that scrolls; the clock stays at the bottom */
+@media (max-width:759px){
+ #explore{display:flex;flex-direction:column;height:auto;min-height:0}
+ .ex-nav{order:0;max-height:none}
+ .ex-heart{order:1;height:46svh;min-height:280px}
+ .ex-image{order:2;height:44svh;min-height:280px;border-left:0;border-top:1px solid var(--line)}
+ .ex-split-handle{display:none}
+ .ex-sweep{order:3}.ex-card{order:4;max-height:none;border-left:0}
+ .ex-story{order:3}
+ .ex-transport{order:6;position:sticky;bottom:0;z-index:8;flex-wrap:wrap}
+ #ex-ecg{order:9;flex-basis:100%}
+ .ex-thorax{width:120px}
+ .ex-heart-tools{padding:6px 8px}
+ .ex-heart{height:auto}.ex-heart .ex-slot{height:42svh;min-height:260px;flex:none}
+ .ex-dissect input{width:38vw}
+ .ex-ref{display:none}
+ .ex-buttons button{font-size:11px;padding:6px 8px}
+}
+/* tablets and phones: the mode switch gets its own row under the brand */
+@media (max-width:900px){
+ header{flex-wrap:wrap;height:auto;min-height:60px;row-gap:6px;padding-top:6px;padding-bottom:6px}
+ .mode-switch{order:3;flex-basis:100%;margin:0}.mode-switch button{flex:1;padding:6px 8px;font-size:12px}
+}
+/* portrait tablets: height to spare, the heart tools wrap instead of scrolling */
+@media (max-width:1100px) and (orientation:portrait){.ex-heart-tools,.ex-buttons{flex-wrap:wrap}}
+/* phones: the clock bar keeps two rows (the mode switch already leads to Practicar) */
+@media (max-width:759px){#ex-practice{display:none}.ex-toast{bottom:auto;top:12px}}
+/* phones, landscape: heart and image side by side */
+@media (max-width:959px) and (orientation:landscape) and (max-height:520px){
+ #explore{display:grid;height:auto;grid-template-columns:1fr 1fr;grid-template-rows:auto calc(100dvh - 60px) auto auto auto;grid-template-areas:"nav nav" "heart image" "sweep sweep" "card card" "trans trans"}
+ .ex-heart,.ex-image{height:auto;min-height:0}.ex-split-handle{display:none}.ex-thorax{display:none}
+}
+@media (pointer:coarse){.explore button,.explore select,.mode-switch button{min-height:44px}.ex-win button{min-height:40px}.ex-stops button{min-height:24px}}
+@media (prefers-reduced-motion:reduce){.ex-thorax{transition:none}}
+:root[data-theme=light] .explore .ex-dissect,:root[data-theme=light] .explore .ex-buttons button{background:#ffffffd9}
+:root[data-theme=light] .ex-search input,:root[data-theme=light] .ex-sweep-head select,:root[data-theme=light] .ex-transport select{background:#fff}
+:root[data-theme=light] .ex-win button.active{background:#d6f1eb;color:#0a5a4e}
+:root[data-theme=light] .mode-switch button.active{background:#d6f1eb;color:#0a5a4e}
+.ex-story[hidden],.guide-strip[hidden],.ex-toast[hidden]{display:none!important}
+.explore .view.anatomy .view-foot{display:none}
+#explore.thorax-big .ex-thorax{width:min(62%,460px);right:50%;transform:translateX(50%);top:6%}

@@ -97,7 +97,7 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
 
  function frame(now,selected){
   stepCamera(now);
-  if(!enabled){layer.hidden=true;return}layer.hidden=false;
+  if(!enabled||level==='none'){layer.hidden=true;return}layer.hidden=false;
   const w=view.renderer.domElement.clientWidth,h=view.renderer.domElement.clientHeight;material.resolution.set(w,h);
   // flashes: entering = bright glow, leaving = warm pulse that fades into the ghost
   for(const mesh of view.anatomical){const f=flashes.get(mesh.userData.id),mat=mesh.material;if(!f)continue;
@@ -115,7 +115,7 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
   for(const g of ghosts){if(now-g.t0<2600)want(g,'left-beam','− '+g.short)}
   // minor structures that share a short name (the papillary muscles of one ventricle) get a single label
   const named=new Set();
-  let shown=0;for(const e of list){const twin=e.prio>=3&&named.has(e.short);named.add(e.short);if((twin||(shown>=11&&e.prio>=3))&&!e.ids.includes(selected)){const el=labels.get('in-beam'+e.key);if(el)el.hidden=true;seen.add('in-beam'+e.key);continue}want(e,'in-beam',(e.enteredAt&&now-e.enteredAt<1600?'+ ':'')+e.short);shown++}
+  let shown=0;const maxPrio=level==='essential'?1:level==='detailed'?2:9;for(const e of list){if(e.prio>maxPrio&&!e.ids.includes(selected)){const el=labels.get('in-beam'+e.key);if(el)el.hidden=true;seen.add('in-beam'+e.key);continue}const twin=e.prio>=3&&named.has(e.short);named.add(e.short);if((twin||(shown>=11&&e.prio>=3))&&!e.ids.includes(selected)){const el=labels.get('in-beam'+e.key);if(el)el.hidden=true;seen.add('in-beam'+e.key);continue}want(e,'in-beam',(e.enteredAt&&now-e.enteredAt<1600?'+ ':'')+e.short);shown++}
   const leads=[];
   if(items.length){
    let lo=1e9,hi=-1e9;for(const it of items){if(it.x<lo)lo=it.x;if(it.x>hi)hi=it.x}const top=4,bottom=h-(path.offsetHeight||0)-6;
@@ -142,8 +142,9 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
   ghosts=ghosts.filter(g=>now-g.t0<2600);
  }
  // camera "como la imagen": the section seen face-on, marker to the right and the probe where the echo shows it
- let follow=false,goal=null,onFollow=()=>{};
- function aim(p,ySign){const center=[0,1,2].map(i=>p.origin[i]+p.d[i]*p.depth*.5),n=[p.u[1]*p.d[2]-p.u[2]*p.d[1],p.u[2]*p.d[0]-p.u[0]*p.d[2],p.u[0]*p.d[1]-p.u[1]*p.d[0]],dist=p.depth*2.3;
+ // label level (modo Explorar): essential = chambers and valves, detailed = + great vessels, complete = all, none
+ let level='complete',follow=false,goal=null,onFollow=()=>{},shift=[0,0,0],zoom=1,lastAim=null;
+ function aim(p,ySign){lastAim=[p,ySign];const center=[0,1,2].map(i=>p.origin[i]+p.d[i]*p.depth*.5+shift[i]*p.depth),n=[p.u[1]*p.d[2]-p.u[2]*p.d[1],p.u[2]*p.d[0]-p.u[0]*p.d[2],p.u[0]*p.d[1]-p.u[1]*p.d[0]],dist=p.depth*2.3*zoom;
   goal={target:new THREE.Vector3(...center),pos:new THREE.Vector3(...center.map((c,i)=>c-ySign*n[i]*dist)),up:new THREE.Vector3(...p.d.map(v=>-ySign*v))}}
  view.orbit.addEventListener('start',()=>{if(follow&&!aligning){follow=false;goal=null;onFollow(false)}});let aligning=false;
  function setFollow(on,p,ySign){follow=on;if(on&&p)aim(p,ySign);else goal=null;onFollow(on)}
@@ -153,5 +154,8 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
   cam.position.lerp(goal.pos,k);o.target.lerp(goal.target,k);cam.up.lerp(goal.up,k).normalize();cam.lookAt(o.target);
   if(cam.position.distanceTo(goal.pos)<1e-4&&cam.up.distanceTo(goal.up)<1e-3){cam.position.copy(goal.pos);cam.up.copy(goal.up);if(!follow)goal=null}aligning=false}
  function setEnabled(on){enabled=on;lines.visible=on;layer.hidden=!on;if(!on){for(const mesh of view.anatomical)mesh.material.emissive.setRGB(0,0,0);flashes.clear()}}
- return {update,style,frame,setEnabled,setValves,setFollow,track,contentsFor,contents:()=>new Map([...inBeam].map(([k,e])=>[k,{name:e.name,short:e.short,prio:e.prio}])),set onFollow(f){onFollow=f},get follow(){return follow},get goalPosition(){return goal?.pos||null},get enabled(){return enabled},get path(){return pathText},snapshot:()=>({inBeam:[...inBeam.values()].map(e=>e.name),path:pathText,ghosts:ghosts.map(g=>g.name)})};
+ // framing of the aligned camera: shift of the centre (in units of the depth, world axes) and distance factor; separated halves need room
+ function setFrame(s=[0,0,0],z=1){shift=s;zoom=z;if(follow&&lastAim)aim(...lastAim)}
+ function setLevel(l){level=l}
+ return {setFrame,setLevel,get level(){return level},update,style,frame,setEnabled,setValves,setFollow,track,contentsFor,contents:()=>new Map([...inBeam].map(([k,e])=>[k,{name:e.name,short:e.short,prio:e.prio}])),set onFollow(f){onFollow=f},get follow(){return follow},get goalPosition(){return goal?.pos||null},get enabled(){return enabled},get path(){return pathText},snapshot:()=>({inBeam:[...inBeam.values()].map(e=>e.name),path:pathText,ghosts:ghosts.map(g=>g.name)})};
 }
