@@ -8,6 +8,7 @@ import {ANATOMY,ANATOMY_BY_ID,STATUS,searchAnatomy,entryOfMesh,planeRelation,evi
 import {ANATOMY_GROUPS} from './dissection.mjs';
 import {STAGES,transitionAt,stageStart,blendCamera} from './anatomy-transition.mjs';
 import {ecgValue} from './cycle.mjs';
+import {mountAgeCompare} from './age-compare.mjs';
 
 const MODE_KEY='cardiolab.mode.v1',INTRO_KEY='cardiolab.explore.intro.v1',LEVEL_KEY='cardiolab.explore.labels.v1';
 const WINDOWS=[['plax','Paraesternal largo'],['psax','Paraesternal corto'],['apical','Apical'],['subcostal','Subcostal'],['ssn','Supraesternal']];
@@ -60,7 +61,8 @@ export function mountExplore(api){
  <div class="ex-story" id="ex-storybar" hidden><div class="ex-story-top"><strong id="ex-story-name"></strong><span id="ex-story-text"></span><button class="ex-icon" id="ex-story-close" aria-label="Cerrar la secuencia">×</button></div>
   <div class="ex-chips" id="ex-chips"></div>
   <div class="ex-story-ctl"><button id="ex-story-back" aria-label="Etapa anterior">⏮</button><button id="ex-story-play" aria-label="Reproducir">▶</button><input type="range" id="ex-story-u" min="0" max="1000" value="0" aria-label="Línea de tiempo"><select id="ex-story-speed" aria-label="Velocidad"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="ex-beat" hidden>Reactivar latido</button></div></div>
- <div class="ex-toast" id="ex-toast" role="status" hidden></div>`;
+ <div class="ex-toast" id="ex-toast" role="status" hidden></div>
+ <section class="ex-ages" id="ex-ages" role="dialog" aria-label="Comparar edades" hidden></section>`;
  const $=id=>host.querySelector('#'+id),heart=api.heartSection,scanSec=api.scanSection,patientSec=api.patientSection;
  const homes=new Map();const park=el=>{if(!homes.has(el)){const c=document.createComment('explore-home');el.before(c);homes.set(el,c)}};
  const unpark=()=>{for(const [el,c] of homes){c.replaceWith(el)}homes.clear()};
@@ -72,7 +74,7 @@ export function mountExplore(api){
  function setMode(next,{save=true}={}){
   if(next===mode)return;const prev=mode;mode=next;if(save)store.set(MODE_KEY,next);
   for(const t of tabs){const on=t.dataset.mode===next;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on))}
-  stopStory(false);stopSweepPlay();if(next!=='explore')setLoupe(false);
+  stopStory(false);stopSweepPlay();if(next!=='explore'){setLoupe(false);if(!$('ex-ages').hidden)ages.close()}
   if(next==='explore'){
    if(prev==='solve')api.imageOnly(false);api.closePanels();
    B.add('explore');B.remove('mode-solve');host.hidden=false;
@@ -183,6 +185,7 @@ export function mountExplore(api){
  function setLoupe(on){loupeOn=!!on;const lb=document.getElementById('ex-loupe-btn');lb.setAttribute('aria-pressed',String(loupeOn));lb.classList.toggle('active',loupeOn);if(!loupeOn)lens.hidden=true}
  host.querySelector('#ex-loupe-btn').onclick=()=>setLoupe(!loupeOn);
  addEventListener('pointermove',loupeAt,{passive:true});addEventListener('pointerdown',loupeAt,{passive:true});
+ const ages=mountAgeCompare($('ex-ages'),{ageStill:api.ageStill,ageViewDepth:api.ageViewDepth,ageClose:api.ageClose,patient:api.patient,views:Object.entries(VIEW_INFO).map(([id,v])=>[id,v.name])});
  // temporal comparison: the same plane at end-diastole (largest ventricles) and end-systole (smallest), same settings
  const cycleBox=document.createElement('div');cycleBox.className='ex-cycle';cycleBox.hidden=true;
  cycleBox.innerHTML='<div class="chd-pair"><figure><canvas width="300" height="225"></canvas><figcaption>Telediástole</figcaption></figure><figure><canvas width="300" height="225"></canvas><figcaption>Telesístole</figcaption></figure></div><p class="micro"></p>';
@@ -194,7 +197,7 @@ export function mountExplore(api){
   catch{note.textContent='No se pudo generar la comparación.'}}
  function renderCard(){const c=$('ex-card');
   if(!target){const id=current&&VIEW_INFO[current]?current:null;c.innerHTML=id?`<div class="ex-card-title"><span class="ex-badge">${VIEW_INFO[id].short}</span><strong>${esc(VIEW_INFO[id].name)}</strong></div><p>${esc(VIEW_INFO[id].goal)}</p><p class="micro">Toca un nombre en el corazón o busca una estructura para seguirla al mover el plano.</p>`:`<p class="micro">Elige una vista a la izquierda, o busca una estructura.</p>`;
-   c.insertAdjacentHTML('beforeend',`<div class="ex-find"><button id="ex-what" aria-expanded="${whatOpen}">¿Qué estoy viendo?</button><button id="ex-cycle" title="Telediástole y telesístole del mismo plano, lado a lado">Diástole y sístole</button></div>${whatOpen?whatList():''}`);c.append(cycleBox);c.querySelector('#ex-what').onclick=()=>{whatOpen=!whatOpen;renderCard()};c.querySelector('#ex-cycle').onclick=compareCycle;for(const b of c.querySelectorAll('[data-entry]'))b.onclick=()=>setTarget(ANATOMY_BY_ID[b.dataset.entry]);return}
+   c.insertAdjacentHTML('beforeend',`<div class="ex-find"><button id="ex-what" aria-expanded="${whatOpen}">¿Qué estoy viendo?</button><button id="ex-cycle" title="Telediástole y telesístole del mismo plano, lado a lado">Diástole y sístole</button><button id="ex-ages-btn" title="La misma vista en dos pacientes de distinta edad, a la misma escala">Comparar edades</button></div>${whatOpen?whatList():''}`);c.append(cycleBox);c.querySelector('#ex-what').onclick=()=>{whatOpen=!whatOpen;renderCard()};c.querySelector('#ex-cycle').onclick=compareCycle;c.querySelector('#ex-ages-btn').onclick=()=>ages.open(current);for(const b of c.querySelectorAll('[data-entry]'))b.onclick=()=>setTarget(ANATOMY_BY_ID[b.dataset.entry]);return}
   const r=relation(),targets=api.views()||{},rec=target.recommendedViews.filter(v=>targets[v]);
   const where=!r?'':r.rel?(r.rel.crosses?'':`<span class="warn">a ${r.rel.distance} mm del corte</span>`):'';
   c.innerHTML=`<div class="ex-card-title"><span class="ex-badge st-${target.status}">${esc(STATUS[target.status])}</span><strong>${esc(target.name)}</strong><button class="ex-icon" id="ex-unselect" aria-label="Quitar la selección">×</button></div>
