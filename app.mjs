@@ -698,6 +698,7 @@ function mountExploreMode(){
    let best=.003,mesh=null;if(inside)for(const cut of active.visible){const a=cut.segments;for(let i=0;i<a.length;i+=4){const ax=a[i],ay=a[i+1],dx=a[i+2]-ax,dy=a[i+3]-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(x-ax-t*dx,y-ay-t*dy);if(d<best){best=d;mesh=cut.id}}}
    return {x,y,inside,mesh,meshName:mesh!=null?byId.get(mesh)?.name:null,label:inside?dissect.labelAt(x,y):null,depthCm:Math.hypot(x,y)*BODY.k*100}},
   scanCanvas:()=>scan,
+  ageStill,ageViewDepth,ageClose,patient:()=>patient,
   still:(pose,phase,w,h)=>stillOf(pose,scanYSign(state.preset,pediatricDisplay),w,h,phase),
   selectMesh,positions:ids=>ids.map(id=>byId.get(id)?.positions).filter(Boolean),k:()=>BODY.k,contents:()=>beam?.contents(),
   setTarget:p=>setTargetPose(p),imageOnly:on=>setImageOnly(on),
@@ -771,6 +772,22 @@ function aimDopplerAtPoint(point){const p=poseFromState(state),q=point.map((v,i)
 function waitApplied(timeout=10000){return new Promise(res=>{const t0=performance.now(),camKey=()=>views.map(v=>[...v.camera.position.toArray(),...v.camera.quaternion.toArray()].map(x=>x.toFixed(6)).join()).join('|');
  let last=null,still=0;const settle=()=>{const k=camKey();still=k===last?still+1:0;last=k;if(still>=3||performance.now()-t0>timeout)requestAnimationFrame(()=>res(active?.id===revision));else requestAnimationFrame(settle)};
  const f=()=>{if((active&&active.id===revision&&!busy)||performance.now()-t0>timeout)requestAnimationFrame(settle);else setTimeout(f,25)};f()})}
+// Comparación entre edades (age-compare.mjs): a second engine with one worker, created when a comparison is asked for and
+// closed with it, so the live image never changes patient. Each patient keeps its own body (thorax fit, thymus, scale),
+// heart rate and transducer frequency; gain, TGC, dynamic range and focus are the console's. Both stills are drawn at the
+// pixels per physical metre given, so sizes compare; the phase is the same moment of each patient's own cycle.
+let ageEngine=null;
+function ageViewDepth(p,viewId){const b=bodyFor(ageYears(p));return (viewsPre?.[b.key]||simViews)?.[viewId]?.depth??null}
+async function ageStill(p,viewId,which,w,h,pxPerMetre){
+ const b=bodyFor(ageYears(p)),k=bodyScale(p);if(!ageEngine)ageEngine=createSimEngine({workers:1});
+ await ageEngine.ready;await ageEngine.setBody(b);const pr=engine.params;
+ ageEngine.set({bodyScale:k,hr:p.hr,freq:p.freq,gain:state.gain,tgc:[...display.tgc],dynamicRange:display.dr,focus:display.focus,harmonic:display.thi,beating:true,breathing:false,color:{...pr.color,on:false}});
+ const t=(viewsPre?.[b.key]||await ageEngine.getViews())?.[viewId];if(!t)return null;
+ setHeartRate(p.hr);let ed=0,es=0,lo=Infinity,hi=-Infinity;for(let i=0;i<80;i++){const c=ventricularContraction(i/80);if(c<lo){lo=c;ed=i/80}if(c>hi){hi=c;es=i/80}}setHeartRate(heartRate);
+ const phase=which==='es'?es:ed,frame=await ageEngine.renderOnce(t,{phase,lines:168}),ySign=scanYSign(PRESET_OF_WINDOW[VIEW_INFO[viewId].window],pediatricDisplay);
+ const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#05080b';g.fillRect(0,0,w,h);const img=g.createImageData(w,h);
+ scanConvert(frame,img,{cx:w/2,cy:ySign===1?18:h-18,scale:pxPerMetre*k,ySign},1);g.putImageData(img,0,0);return {canvas:c,phase,depthCm:t.depth*k*100}}
+function ageClose(){ageEngine?.dispose();ageEngine=null}
 // still of the simulated echo of a plane (Resolver target, comparison normal / lesion): same engine settings as the live image
 async function stillOf(t,ySign,w,h,phase=.05){syncEngine();const frame=await engine.renderOnce(t,{phase,lines:168});const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#05080b';g.fillRect(0,0,w,h);const img=g.createImageData(w,h);scanConvert(frame,img,simProjection(w,h,t,ySign),1);g.putImageData(img,0,0);return c}
 // deterministic still of the simulated echo for a state and cardiac phase (export): no wall clock involved
