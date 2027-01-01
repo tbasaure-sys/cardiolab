@@ -7,8 +7,9 @@
 // sector. The probe is handled where it is: taken by its body it slides on the skin, by its marker it rotates, by the
 // end of the beam it is aimed. A point under the pointer is marked in the heart and on the screen at once.
 // The first part is pure (tests/scene.test.mjs); mountScene receives THREE and the app's objects.
-import {poseFromState,toWorld,toPlane,inSector,dot,sub,cross,unit} from './geometry.mjs';
+import {poseFromState,toWorld,toPlane,inSector,dot,sub,cross,unit,BODY} from './geometry.mjs';
 import {blendCamera} from './anatomy-transition.mjs';
+import {probeDrawing} from './probe-where.mjs';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),deg=r=>r*180/Math.PI,wrap=d=>((d+540)%360+360)%360-180;
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -60,6 +61,11 @@ export function sceneReading({loc,hourWords='',path='',main=null,near=null,seen=
 // «up» of the camera between the patient (head up) and the screen (rolled as the echo is presented): the roll is left for the end
 export function uprightUp(cam,screenUp,look){const k=smooth(.55,1,look),dir=unit(sub(cam.pos,cam.target)),flat=v=>{const q=sub(v,dir.map(x=>x*dot(v,dir)));return Math.hypot(...q)<1e-3?null:unit(q)};
  const a=flat([0,0,1])||flat(screenUp),b=flat(screenUp)||a,ang=Math.atan2(dot(cross(a,b),dir),dot(a,b))*k,s=cross(dir,a);return a.map((x,i)=>x*Math.cos(ang)+s[i]*Math.sin(ang))}
+// How many times farther the camera has to be for these points to stay in the picture (1 when they already do): along its
+// own line of sight, so nothing turns. fov in degrees (vertical); margin = fraction of the half picture that may be used.
+export function fitFactor(cam,points,fov,aspect,margin=.88){const v=sub(cam.pos,cam.target),d=Math.hypot(...v),dir=unit(v),r=cross(cam.up,dir);if(!(d>0)||Math.hypot(...r)<1e-6)return 1;
+ const right=unit(r),up=cross(dir,right),t=Math.tan(fov*Math.PI/360)*margin;let need=d;
+ for(const p of points){const q=sub(p,cam.target);need=Math.max(need,dot(q,dir)+Math.max(Math.abs(dot(q,up))/t,Math.abs(dot(q,right))/(t*aspect)))}return need/d}
 // corners of the sector in the plane (x lateral, y depth): vertex, marker side, other side
 export function sectorCorners(pose){const a=pose.sector*Math.PI/360,x=pose.depth*Math.sin(a),y=pose.depth*Math.cos(a);return [[0,0],[x,y],[-x,y]]}
 
@@ -119,7 +125,9 @@ gl_FragColor.a=clamp(uBase+uRim*scF,0.,1.)*mix(1.,scHole*.94+.06,uWin.w*scFront)
  function patientFraming(p){const c=dissect.centre,t=[0,1,2].map(i=>c[i]*.62+p.origin[i]*.38),asp=cam.aspect||1.4,d=.62*Math.max(1,1.18/asp),v=[.25,-.94,.20],l=Math.hypot(...v);return {pos:t.map((x,i)=>x+v[i]/l*d),target:t,up:[0,0,1]}}
  function goal(){const p=api.pose();if(!p)return null;const a=patientFraming(p),b=api.faceOn();if(!b)return a;const asp=cam.aspect||1.4,f=1.06*Math.max(1,1.12/asp);
   // the patient stays upright while the view turns; only near the screen's own view does the scene roll to match it
-  const c=blendCamera(a,{...b,pos:b.pos.map((x,i)=>b.target[i]+(x-b.target[i])*f)},S.look);return {...c,up:uprightUp(c,b.up,S.look)}}
+  const c=blendCamera(a,{...b,pos:b.pos.map((x,i)=>b.target[i]+(x-b.target[i])*f)},S.look),out={...c,up:uprightUp(c,b.up,S.look)};
+  // the grips of the probe have to be within reach; the screen's own view keeps its framing
+  const w=places(p),k=1+(fitFactor(out,[w.slide,w.turn,w.aim],cam.fov,asp)-1)*(1-smooth(.6,1,S.look));return k>1?{...out,pos:out.pos.map((x,i)=>out.target[i]+(x-out.target[i])*k)}:out}
  function stepCamera(dt,snap){if(free){const z=new THREE.Vector3(0,0,1),dir=cam.position.clone().sub(orbit.target).normalize();if(Math.abs(dir.z)<.92)cam.up.lerp(z,1-Math.exp(-dt/.5)).normalize();return}
   if(held)return;const g=goal();if(!g)return;const cur={pos:cam.position.toArray(),target:orbit.target.toArray(),up:cam.up.toArray()},c=snap?g:blendCamera(cur,g,1-Math.exp(-dt/(walk?.playing?.12:.28)));
   cam.position.set(...c.pos);orbit.target.set(...c.target);cam.up.set(...c.up);cam.lookAt(orbit.target)}
@@ -129,8 +137,7 @@ gl_FragColor.a=clamp(uBase+uRim*scF,0.,1.)*mix(1.,scHole*.94+.06,uWin.w*scFront)
  const toScreen=w=>{v3.set(...w).project(cam);return [(v3.x*.5+.5)*host.clientWidth,(-v3.y*.5+.5)*host.clientHeight,v3.z<1]};
  const rayAt=(cx,cy)=>{const r=view.renderer.domElement.getBoundingClientRect();rayc.setFromCamera(new THREE.Vector2((cx-r.left)/r.width*2-1,1-(cy-r.top)/r.height*2),cam);return rayc.ray};
  const onPlane=(ray,point,normal)=>{const n=normal.reduce((s,x,i)=>s+x*ray.direction.getComponent(i),0);if(Math.abs(n)<.12)return null;const t=point.reduce((s,x,i)=>s+(x-ray.origin.getComponent(i))*normal[i],0)/n;return t>0?[0,1,2].map(i=>ray.origin.getComponent(i)+ray.direction.getComponent(i)*t):null};
- const probeLength=()=>view.probe.scale.x;
- const places=p=>({slide:p.origin.map((x,i)=>x-p.d[i]*.024*probeLength()),turn:p.origin.map((x,i)=>x+p.u[i]*.054*probeLength()-p.d[i]*.004*probeLength()),aim:toWorld(p,0,p.depth)});
+ const places=(p,w=probeDrawing(BODY.k))=>({slide:p.origin.map((x,i)=>x-p.d[i]*w.slide*w.scale),turn:p.origin.map((x,i)=>x+p.u[i]*w.turn*w.scale-p.d[i]*.004*w.length*w.scale),aim:toWorld(p,0,p.depth)});
  const camDir=()=>{const d=new THREE.Vector3();cam.getWorldDirection(d);return d.toArray()};
  for(const [kind,el] of Object.entries(grips)){
   el.onpointerdown=e=>{if(e.button)return;e.preventDefault();el.setPointerCapture(e.pointerId);el.focus({preventScroll:true});stopWalk();const r=host.getBoundingClientRect(),p=api.pose();if(!p)return;const s=toScreen(kind==='slide'?p.origin:places(p)[kind]);held={kind,dx:r.left+s[0]-e.clientX,dy:r.top+s[1]-e.clientY};el.classList.add('held','known');layer.classList.add('busy');api.setDragging(true)};

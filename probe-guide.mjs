@@ -25,7 +25,7 @@ export function mountProbeGuide(api){
  const teal=new THREE.MeshBasicMaterial({color:0x63ddc8,depthTest:false,transparent:true}),arrow=new THREE.Group();
  const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.0017,.0017,.03,8),teal);shaft.rotation.z=Math.PI/2;shaft.position.set(.026,.004,0);
  const head=new THREE.Mesh(new THREE.ConeGeometry(.0055,.014,12),teal);head.rotation.z=-Math.PI/2;head.position.set(.047,.004,0);
- arrow.add(shaft,head);arrow.renderOrder=9;for(const m of [shaft,head])m.renderOrder=9;view.probe.add(arrow);
+ arrow.add(shaft,head);arrow.renderOrder=9;for(const m of [shaft,head])m.renderOrder=9;view.probe.add(arrow);view.probe.userData.arrow=arrow;
  view.fan.material.opacity=.2;view.border.material.opacity=1;
 
  // profile: the same scene from the patient's left (front of the chest to the left of the picture). It is drawn into a
