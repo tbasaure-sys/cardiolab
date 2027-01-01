@@ -1,7 +1,7 @@
 // Anatomy registry (anatomy-registry.mjs): stable ids, honest statuses, views that exist, search, the relation of a
 // structure to the imaging plane and the four levels of evidence kept apart.
 import test from 'node:test';import assert from 'node:assert/strict';
-import {ANATOMY,ANATOMY_BY_ID,STATUS,searchAnatomy,entryOfMesh,planeRelation,evidence,groupByEvidence,tissueName} from '../anatomy-registry.mjs';
+import {ANATOMY,ANATOMY_BY_ID,STATUS,searchAnatomy,entryOfMesh,planeRelation,evidence,groupByEvidence,tissueName,meshOfTissue} from '../anatomy-registry.mjs';
 import {VIEW_INFO} from '../views.mjs';
 import {LABEL} from '../tissue.mjs';
 
@@ -57,4 +57,10 @@ test('«¿Qué estoy viendo?»: in the image, crossed outside the sector, near �
 test('every tissue label of the acoustic volume has a name for the magnifier (air has none)',()=>{
  for(const [k,v] of Object.entries(LABEL))if(k!=='AIR')assert.ok(tissueName(v),k);
  assert.equal(tissueName(LABEL.AIR),null);assert.equal(tissueName(null),null);
+});
+
+test('a point on muscle, wall or leaflet names its structure: none of them is a dead spot of the cut',()=>{
+ for(const [label,id] of [['LV_MYO','lv'],['RV_MYO','rv'],['LA_WALL','la'],['RA_WALL','ra'],['MITRAL','mitral'],['TRICUSPID','tricuspid'],['AORTIC_VALVE','aortic'],['PULMONARY_VALVE','pulmonary'],['PAPILLARY','papillary-lv']])
+  assert.equal(entryOfMesh(meshOfTissue(LABEL[label]))?.id,id,label);
+ for(const label of [LABEL.AIR,LABEL.LUNG,LABEL.SOFT,LABEL.LIVER,null,undefined])assert.equal(meshOfTissue(label),null);
 });

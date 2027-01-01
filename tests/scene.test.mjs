@@ -2,7 +2,7 @@
 // it is aimed, the marker points where it is turned — and the walk shows each layer complete at its stage.
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {poseFromState,sub,dot,cross,unit,toWorld,inSector} from '../geometry.mjs';
-import {aimAt,beamEndOnRay,markerToward,thoraxLook,WALK,walkStart,walkAt,beamChain,sceneReading,uprightUp,sectorCorners} from '../scene.mjs';
+import {aimAt,beamEndOnRay,markerToward,thoraxLook,WALK,walkStart,walkAt,beamChain,sceneReading,uprightUp,fitFactor,sectorCorners} from '../scene.mjs';
 
 const near=(a,b,e=1e-9,m='')=>assert.ok(Math.abs(a-b)<=e,`${m} ${a} ≠ ${b}`);
 const PRESETS=['plax','psax','apical','subcostal','ssn'],state=(preset,o={})=>({preset,x:.02,z:.01,tilt:0,rock:0,rotation:0,depth:.15,sector:90,...o});
@@ -77,6 +77,14 @@ test('camera: the patient stays upright until the view approaches the screen, an
  const cam={pos:[.1,-.7,.05],target:[0,0,0]},dir=unit(sub(cam.pos,cam.target)),screen=unit([.9,.1,-.4]);
  const u0=uprightUp(cam,screen,.5),u1=uprightUp(cam,screen,1);near(dot(u0,dir),0,1e-9);near(dot(u1,dir),0,1e-9);near(Math.hypot(...u0),1,1e-9);
  assert.ok(u0[2]>.99,'head up');const f=sub(screen,dir.map(x=>x*dot(screen,dir)));near(dot(u1,unit(f)),1,1e-9);
+});
+
+test('camera: it backs away just enough for the grips of the probe to fit, and not otherwise',()=>{
+ const cam={pos:[.15,-.6,.12],target:[0,0,0],up:[0,0,1]},fov=38,aspect=1.25,t=Math.tan(fov*Math.PI/360);
+ const ndc=(c,p)=>{const dir=unit(sub(c.pos,c.target)),r=unit(cross(c.up,dir)),u=cross(dir,r),q=sub(p,c.pos),z=-dot(q,dir);return [dot(q,r)/(z*t*aspect),dot(q,u)/(z*t)]};
+ assert.equal(fitFactor(cam,[[0,0,0],[.02,0,.03]],fov,aspect),1);
+ for(const p of [[0,-.05,.3],[.35,.02,0],[-.3,-.1,-.2]]){const k=fitFactor(cam,[p],fov,aspect,.88);assert.ok(k>1);
+  const far={...cam,pos:cam.pos.map(x=>x*k)};near(Math.max(...ndc(far,p).map(Math.abs)),.88,1e-9)}
 });
 
 test('the corners joined to the screen are the limits of its sector',()=>{

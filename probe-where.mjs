@@ -78,3 +78,12 @@ export function beamWords(d,normal){
  if(Math.abs(lt)>=8)parts.push(`${Math.abs(lt)}° a la ${lt>0?'izquierda':'derecha'}`);
  return {cranial:cr,left:lt,text:parts.length?'haz '+parts.join(' y '):'haz perpendicular a la piel'};
 }
+
+// How the probe is drawn on a patient of size k (BODY.k). The head — the part that touches the skin — keeps
+// its true size against the chest: on a newborn one head covers more than one intercostal space, and that is worth
+// seeing. The handle, the cable, the dot of the marker and its arrow only say where the probe is held and turned: below the size of
+// the schoolchild they stop growing with the picture (the handle narrows half as much, to stay a handle), or on a newborn
+// they would hide the chest and leave it. Factors apply on top of 1/k; lengths are in metres of the probe.
+export const PROBE_REF=.669; // patient.mjs bodyScale of the schoolchild
+export function probeDrawing(k){const q=Math.min(1,k/PROBE_REF),from=.005,arrow=.011; // the handle leaves the head at 5 mm, the arrow starts 11 mm to its side
+ return {scale:1/k,length:q,girth:Math.sqrt(q),handleY:from*(1-q),arrowX:arrow*(1-q),markY:.002+.008*q,slide:from+(.024-from)*q,turn:arrow+(.054-arrow)*q}}

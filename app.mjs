@@ -44,8 +44,8 @@ import {LESIONS,PVR,systolicPressure} from './shunt-model.mjs';
 import {ecgValue,setHeartRate} from './cycle.mjs';
 import {mountDissection,SECTION_MESH} from './dissection.mjs';
 import {mountScene} from './scene.mjs';
-import {tissueName,entryOfMesh} from './anatomy-registry.mjs';
-import {markerWords} from './probe-where.mjs';
+import {tissueName,entryOfMesh,meshOfTissue} from './anatomy-registry.mjs';
+import {markerWords,probeDrawing} from './probe-where.mjs';
 import {mountExplore} from './explore.mjs';
 import {mountResolver} from './resolver-panel.mjs';
 
@@ -108,13 +108,13 @@ function makeView(id,isPatient){
   const border=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x63ddc8,transparent:true,opacity:.7}));scene.add(border);
   const ray=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0xb3fff0,dashSize:.004,gapSize:.003,transparent:true,opacity:.65}));scene.add(ray);
   const probe=new THREE.Group(),white=new THREE.MeshStandardMaterial({color:0xe2e5dd,roughness:.32});
-  const body=new THREE.Mesh(new THREE.CylinderGeometry(.010,.006,.036,20),white);body.position.y=.023;probe.add(body);
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.010,.006,.036,20),white);body.position.y=.023;
   const tip=new THREE.Mesh(new THREE.BoxGeometry(.016,.006,.009),new THREE.MeshStandardMaterial({color:0x35444e}));tip.position.y=.003;probe.add(tip);
-  const mark=new THREE.Mesh(new THREE.SphereGeometry(.0022,12,8),new THREE.MeshBasicMaterial({color:0x63ddc8}));mark.position.set(.009,.010,0);probe.add(mark);
-  const cable=new THREE.Mesh(new THREE.CylinderGeometry(.0016,.0016,.04,8),new THREE.MeshStandardMaterial({color:0x6c7c86}));cable.position.y=.06;probe.add(cable);scene.add(probe);
+  const mark=new THREE.Mesh(new THREE.SphereGeometry(.0022,12,8),new THREE.MeshBasicMaterial({color:0x63ddc8}));mark.position.set(.009,.010,0);probe.add(mark);probe.userData.mark=mark;mark.userData.base=isPatient?1:.6;
+  const cable=new THREE.Mesh(new THREE.CylinderGeometry(.0016,.0016,.04,8),new THREE.MeshStandardMaterial({color:0x6c7c86}));cable.position.y=.06;const grip=new THREE.Group();grip.add(body,cable);probe.add(grip);probe.userData.grip=grip;scene.add(probe);
   // In the heart view the probe now rests almost on the heart (the thorax is fitted to it): its handle would hide the very
   // plane the view is there to show. Only the footprint and the marker stay, the footprint see-through.
-  if(!isPatient){body.visible=false;cable.visible=false;tip.material.transparent=true;tip.material.opacity=.55;tip.material.depthWrite=false;mark.scale.setScalar(.6)}
+  if(!isPatient){body.visible=false;cable.visible=false;tip.material.transparent=true;tip.material.opacity=.55;tip.material.depthWrite=false}
   const point=new THREE.Mesh(new THREE.SphereGeometry(.0018,12,8),new THREE.MeshBasicMaterial({color:0xffe98c}));point.visible=false;scene.add(point);
   const targetFan=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0xffb454,dashSize:.004,gapSize:.003,transparent:true,opacity:.95}));targetFan.visible=false;scene.add(targetFan);
   const lesionMark=new THREE.Mesh(new THREE.SphereGeometry(.0045,18,12),new THREE.MeshBasicMaterial({color:0xff5d6c,transparent:true,opacity:.9,depthTest:false}));lesionMark.visible=false;lesionMark.renderOrder=5;scene.add(lesionMark);
@@ -146,7 +146,7 @@ function updateView(v,pose){
   const edge=[...pose.origin],tri=[];let previous=null;
   for(let i=0;i<=64;i++){const angle=rad(-pose.sector/2+pose.sector*i/64),point=toWorld(pose,pose.depth*Math.sin(angle),pose.depth*Math.cos(angle));edge.push(...point);if(previous)tri.push(...pose.origin,...previous,...point);previous=point}edge.push(...pose.origin);
   replaceGeometry(v.fan,tri,true);replaceGeometry(v.border,edge);replaceGeometry(v.ray,[...pose.origin,...toWorld(pose,0,pose.depth)]);v.ray.computeLineDistances();
-  v.probe.position.set(...pose.origin);const matrix=new THREE.Matrix4().makeBasis(new THREE.Vector3(...pose.u),new THREE.Vector3(...pose.d).negate(),new THREE.Vector3(...pose.n).negate());v.probe.quaternion.setFromRotationMatrix(matrix);v.probe.scale.setScalar(1/BODY.k); // same probe, smaller patient
+  v.probe.position.set(...pose.origin);const matrix=new THREE.Matrix4().makeBasis(new THREE.Vector3(...pose.u),new THREE.Vector3(...pose.d).negate(),new THREE.Vector3(...pose.n).negate());v.probe.quaternion.setFromRotationMatrix(matrix);const drawn=probeDrawing(BODY.k),{grip,arrow,mark}=v.probe.userData;mark.scale.setScalar(mark.userData.base*drawn.girth);mark.position.y=drawn.markY;v.probe.scale.setScalar(drawn.scale);grip.scale.set(drawn.girth,drawn.length,drawn.girth);grip.position.y=drawn.handleY;if(arrow){arrow.scale.setScalar(drawn.length);arrow.position.x=drawn.arrowX} // same head, smaller patient
   // clipping keeps the half of the heart behind the plane as seen from the camera (the cut face looks at you)
   const nrm=new THREE.Vector3(...pose.n),o3=new THREE.Vector3(...pose.origin);const camPos=(!v.isPatient&&beam?.follow&&beam.goalPosition)?beam.goalPosition:v.camera.position;if(camPos.clone().sub(o3).dot(nrm)>0)nrm.negate();
   const plane=new THREE.Plane(nrm,-nrm.dot(o3)),clip=!v.isPatient&&($('expose').checked||!!beam?.follow);
@@ -700,7 +700,7 @@ function mountExploreMode(){
   nearest:()=>{const n=active&&simViews?nearestView(active.pose,simViews):null;return n?{name:VIEW_INFO[n.id].name,score:n.score,shows:VIEW_CARD[n.id]?.shows}:null},
   faceOn:()=>faceOnFraming(),projection:()=>projection,scan,bones:()=>views[0].anatomical.filter(m=>byId.get(m.userData.id).kind==='bone'),
   info:(x,y)=>{if(!active)return null;const i=planeInfo(x,y),e=i.mesh!=null?entryOfMesh(i.mesh):null;return {...i,name:e?.name||i.meshName,tissue:tissueName(i.label)}},
-  onPick:i=>{const id=i?.mesh??SECTION_MESH[i?.label];if(id!=null)select(id,toWorld(active.pose,i.x,i.y))}});
+  onPick:i=>{const id=i?.mesh??SECTION_MESH[i?.label]??meshOfTissue(i?.label);if(id!=null)select(id,toWorld(active.pose,i.x,i.y))}});
  if(active)scene.dissect.setPose(active.pose,scanYSign(state.preset,pediatricDisplay));
  explore=mountExplore({host:$('explore'),heartSection:document.querySelector('.view.anatomy'),scanSection:document.querySelector('.view.scan'),patientSection:document.querySelector('.view.patient'),
   views:()=>simViews,state:()=>({...state}),pose:()=>active?.pose||null,hasLink:()=>!!location.hash&&location.hash.length>2,

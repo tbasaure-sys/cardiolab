@@ -2,7 +2,8 @@
 // of the simulator, placed on the atlas, have to read as the positions the teaching text gives for them.
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import zlib from 'node:zlib';
 import {placeAtlasPositions,placeThorax,setBodyFit,defaultState,poseFromState,surface} from '../geometry.mjs';
-import {chestLandmarks,chestLocation,levelOf,markerHour,markerWords,beamWords,RIB_HALF} from '../probe-where.mjs';
+import {chestLandmarks,chestLocation,levelOf,markerHour,markerWords,beamWords,RIB_HALF,PROBE_REF,probeDrawing} from '../probe-where.mjs';
+import {PATIENTS,bodyScale} from '../patient.mjs';
 import {fitAgeFor} from '../thorax-fit.mjs';
 
 const man=JSON.parse(fs.readFileSync(new URL('../assets/anatomy.json',import.meta.url))),buf=zlib.gunzipSync(fs.readFileSync(new URL('../assets/anatomy.bin.gz',import.meta.url))),ab=buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength);
@@ -61,4 +62,16 @@ test('marker clock and beam direction',()=>{
  const dn=beamWords([-Math.sin(.3),Math.cos(.3),0],n);assert.equal(dn.left,-17);assert.match(dn.text,/17° a la derecha/);
  // subcostal: the beam points toward the head
  const s=defaultState('subcostal'),o=surface(s.x,s.z);assert.ok(beamWords(poseFromState(s).d,[0,1,0]).cranial>25);
+});
+
+test('the drawn probe: the head keeps its size on every patient; handle and arrow stop growing below the schoolchild',()=>{
+ assert.ok(Math.abs(bodyScale(PATIENTS.find(p=>p.id==='child'))-PROBE_REF)<5e-4);
+ let previous=Infinity;for(const p of PATIENTS){const k=bodyScale(p),d=probeDrawing(k);
+  assert.ok(Math.abs(d.scale*k-1)<1e-12,'head at true size');
+  if(k>=PROBE_REF-5e-4){assert.ok(Math.abs(d.length-1)<1e-3&&Math.abs(d.turn-.054)<1e-4&&Math.abs(d.slide-.024)<1e-4,p.id+' as designed')}
+  else{assert.ok(Math.abs(d.length*d.scale-1/PROBE_REF)<1e-9,p.id+' as long in the picture as on the schoolchild');assert.ok(d.girth>d.length&&d.girth<1)}
+  // handle and arrow stay joined to the head, and the grips sit on them
+  assert.ok(Math.abs(d.handleY+.005*d.length-.005)<1e-12);assert.ok(Math.abs(d.arrowX+.011*d.length-.011)<1e-12);
+  assert.ok(d.slide>.005&&d.slide<d.handleY+.041*d.length);assert.ok(Math.abs(d.turn-(d.arrowX+.054*d.length))<1e-12);
+  assert.ok(d.scale<previous);previous=d.scale}
 });

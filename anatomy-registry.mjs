@@ -99,6 +99,8 @@ export const TISSUE_NAMES={[L.SOFT]:'Tejido blando',[L.LUNG]:'Pulmón',[L.BONE]:
  [L.MITRAL]:'Válvula mitral',[L.TRICUSPID]:'Válvula tricúspide',[L.AORTIC_VALVE]:'Válvula aórtica',[L.PULMONARY_VALVE]:'Válvula pulmonar',
  [L.PERICARDIUM]:'Pericardio',[L.EFFUSION]:'Derrame pericárdico',[L.SKIN]:'Piel',[L.SUBCUT]:'Tejido subcutáneo',[L.MUSCLE]:'Músculo de la pared torácica',[L.THROMBUS]:'Trombo',
  [L.MEDIASTINUM]:'Mediastino',[L.FOSSA]:'Fosa oval',[L.THYMUS]:'Timo'};
+// the mesh that stands for a tissue pointed at where no contour is near: myocardium → its ventricle, wall → its atrium, leaflet → its valve
+export const meshOfTissue=label=>label==null?null:ANATOMY.find(e=>e.meshIds.length&&e.tissueLabels.includes(label))?.meshIds[0]??null;
 export const tissueName=label=>label==null||label===L.AIR?null:TISSUE_NAMES[label]||null;
 // «¿Qué estoy viendo?»: structures of the current plane by level of evidence (pure). items: [{entry, ev:{level}, distance}]
 //  sector: inside the image (levels 2–3) · outside: the plane crosses it outside the sector (1) · near: within `nearMm` of
