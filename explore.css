@@ -214,3 +214,76 @@ body.mode-solve .beam-labels{display:none}
 .ag-diff{margin-top:14px;max-width:900px}.ag-diff h3{font-size:14px;margin:0 0 6px}.ag-diff ul{margin:0 0 8px;padding-left:18px;font-size:12px;line-height:1.6}
 :root[data-theme=light] .ag-controls select,:root[data-theme=light] .ag-col select{background:#fff}
 @media (max-width:759px){.ex-ages{inset:0;z-index:50;padding:12px 16px 24px}}
+/* Escena integrada (scene.mjs): probe, opened heart and echo in one picture, the screen beside it.
+   Three numbers, one meaning each, everywhere: 1 the probe (teal), 2 the beam in the heart (cyan), 3 the screen (ink). */
+.ex-stage-seg{align-self:stretch;flex:none}.ex-stage-seg button{flex:1;padding:7px 6px;white-space:nowrap}
+.ex-scene{grid-area:heart;display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+.ex-scene[hidden],.ex-heart[hidden],.scene-link[hidden]{display:none!important}
+body.ex-scene-on #explore{--ex-hfr:60fr;--ex-ifr:40fr}
+/* the scene takes the full height: the card goes under the picture and the sweep becomes one row */
+@media (min-width:760px){body.ex-scene-on #explore{grid-template-rows:minmax(0,1fr) auto auto auto;grid-template-areas:"nav heart handle image" "nav heart handle card" "nav sweep sweep sweep" "trans trans trans trans"}
+ body.ex-scene-on .ex-sweep{display:grid;grid-template-columns:auto minmax(420px,1.3fr) minmax(0,1fr);align-items:center;gap:4px 18px;padding:6px 14px}body.ex-scene-on .ex-sweep-head{flex-wrap:nowrap}body.ex-scene-on .ex-sweep-head select{max-width:230px}body.ex-scene-on .ex-sweep-text{min-height:0;max-height:36px;overflow:auto}
+ body.ex-scene-on .ex-card{max-height:24vh}}
+.ex-scene .view.patient>.view-heading,.ex-scene .view.patient>.view-foot,.ex-scene .axis-label,.ex-scene .probe-where,.ex-scene .probe-inset,.ex-scene .probe-guide .landmark{display:none!important}
+.ex-scene .view.patient{display:flex;flex-direction:column}
+.ex-scene .view.patient .viewport{flex:1;height:auto;min-height:0;background:#0a1016;cursor:grab;touch-action:none}
+.ex-scene .view.patient .viewport:active{cursor:grabbing}
+.ex-scene .probe-guide{opacity:.9}
+.ex-scene .beam-labels{opacity:var(--sc-in,1);z-index:2}
+.sc-reading{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1.35fr 1fr 1.05fr;border-bottom:1px solid var(--line);background:var(--surface)}
+.sc-reading li{display:flex;gap:9px;padding:8px 12px;min-width:0;border-left:1px solid var(--line);transition:background .25s}
+.sc-reading li:first-child{border-left:0}.sc-reading li.here{background:var(--ex-surface2)}
+.sc-reading li>div{min-width:0;display:flex;flex-direction:column;gap:1px}
+.sc-reading small{font-size:10px;color:var(--muted)}
+.sc-reading strong{font-size:13px;font-weight:650;line-height:1.3}
+.sc-reading span{font-size:11px;color:var(--muted);line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.sc-num{flex:none;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;color:#071014;background:var(--accent)}
+.sc-reading li:nth-child(2) .sc-num{background:var(--ex-plane)}.sc-reading li:nth-child(3) .sc-num{background:var(--ink);color:var(--bg)}
+.sc-layer{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden}.sc-layer[hidden]{display:none}
+.sc-handle{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;padding:0;border-radius:50%;border:1.5px solid var(--accent);background:#63ddc81f;pointer-events:auto;cursor:grab;touch-action:none}
+.sc-handle:hover,.sc-handle:focus-visible,.sc-handle.held{background:#63ddc850}.sc-handle.held{cursor:grabbing}
+.sc-handle::after{content:'';position:absolute;inset:-7px;border-radius:50%} /* finger-size target */
+.sc-handle.turn{width:22px;height:22px;margin:-11px 0 0 -11px;background:#63ddc866}
+.sc-handle.aim{width:26px;height:26px;margin:-13px 0 0 -13px;border-color:var(--ex-plane);background:radial-gradient(circle,var(--ex-plane) 0 3px,#66e3f21c 3.5px)}
+.sc-handle span{position:absolute;left:50%;top:100%;transform:translate(-50%,4px);font-size:10px;color:#e9f7f5;background:#081018d9;border-radius:4px;padding:1px 6px;white-space:nowrap;pointer-events:none}
+.sc-layer.busy .sc-handle:not(.held) span,.sc-handle.known:not(:hover):not(:focus-visible) span{opacity:0}
+.ex-scene .probe-guide .eic:not(.here){opacity:.5}
+:root[data-theme=light] .sc-layer .sc-handle{background:#63ddc83d;border-color:#63ddc8}:root[data-theme=light] .sc-layer .sc-handle.turn{background:#63ddc866}:root[data-theme=light] .sc-layer .sc-handle.aim{border-color:#66e3f2;background:radial-gradient(circle,#66e3f2 0 3px,#66e3f21c 3.5px)}
+/* fingers: the 44 px rule is for buttons in bars; on the heart it stretched handles and names — their touch area grows around them instead */
+@media (pointer:coarse){.explore .sc-handle,.explore .beam-label{min-height:0}.explore .beam-label::after{content:'';position:absolute;inset:-9px -6px}.sc-handle.turn::after{inset:-11px}}
+.sc-handle[hidden],.sc-dot[hidden],.sc-tip[hidden]{display:none}
+.sc-dot{position:absolute;left:0;top:0;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:var(--ex-sel);box-shadow:0 0 0 3px #ffd16640}
+.sc-tip{position:fixed;z-index:45;pointer-events:none;background:#081018f0;border:1px solid var(--ex-sel,#ffd166);color:#f0f5f9;border-radius:7px;padding:6px 9px;font-size:12px;display:flex;flex-direction:column;gap:1px;max-width:230px}
+.sc-tip span,.sc-tip small{color:#a3b4c5;font-size:11px}
+.scene-link{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:7}
+.scene-link line{stroke:#66e3f2;stroke-width:1;stroke-opacity:.28;stroke-dasharray:2 5}
+.scene-link line.marker{stroke:#63ddc8;stroke-opacity:.7}
+.scene-link line.ray{stroke:#ffd166;stroke-opacity:.8;stroke-dasharray:5 4}
+.scene-link .mark{fill:none;stroke:#ffd166;stroke-width:2}
+.sc-tools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 12px;border-top:1px solid var(--line);background:var(--surface)}
+.sc-stage{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}#sc-recentre{position:absolute;right:10px;top:10px;z-index:5;font-size:11px}#sc-recentre[hidden]{display:none}
+.sc-tools label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--ink);flex:1 1 112px;min-width:0}#sc-play{flex:none;font-size:12px}
+.sc-range{display:flex;align-items:center;gap:6px}.sc-range small{font-size:10px;color:var(--muted);white-space:nowrap}
+.sc-range input{flex:1;min-width:50px;width:60px;accent-color:var(--ex-plane)}
+.sc-walk{border-top:1px solid var(--ex-plane);padding:8px 12px;background:var(--surface);display:flex;flex-direction:column;gap:6px}.sc-walk[hidden]{display:none}
+.sc-walk-top{display:flex;gap:12px;align-items:baseline}.sc-walk-top strong{white-space:nowrap}.sc-walk-top span{flex:1;font-size:12px;color:var(--muted)}
+.sc-walk-steps{display:flex;gap:4px;overflow-x:auto}.sc-walk-steps button{font-size:11px;padding:4px 8px;background:none;white-space:nowrap}
+.sc-walk-steps button.active{border-color:var(--ex-plane);background:var(--ex-surface2)}
+@media (max-width:1100px){.ex-stage-seg{flex:none;align-self:flex-start;flex-direction:column}.ex-stage-seg button+button{border-left:0;border-top:1px solid var(--line)}
+ .sc-reading{grid-template-columns:repeat(3,minmax(0,1fr))}.sc-reading li{padding:6px 8px;gap:6px}.sc-reading strong{font-size:12px}.sc-reading span{font-size:10px}}
+@media (min-width:760px) and (max-width:1100px){body.ex-scene-on #explore{grid-template-rows:auto minmax(0,1fr) auto auto auto;grid-template-areas:"nav nav nav" "heart handle image" "heart handle card" "sweep sweep sweep" "trans trans trans"}
+ body.ex-scene-on .ex-sweep{grid-template-columns:auto minmax(200px,1fr)}body.ex-scene-on .ex-sweep-text{display:none}body.ex-scene-on .ex-card{max-height:20vh}
+ .sc-tools{gap:6px 10px;padding:6px 10px}.sc-tools label{flex-basis:96px}.sc-range small{font-size:9px}.sc-range{gap:4px}.sc-range input{min-width:36px}}
+/* phones: the scene and the screen one under the other, both in sight; what they say and the sliders come after */
+@media (max-width:759px){.ex-scene{display:contents}.sc-stage,.sc-walk{order:1}.sc-reading,.sc-tools{order:3}
+ .ex-scene .ex-slot{height:38svh;min-height:270px;flex:none}
+ body.ex-scene-on .ex-win{flex-direction:row;align-items:center}body.ex-scene-on .ex-win button{white-space:nowrap}
+ .sc-reading{grid-template-columns:1fr;border-top:1px solid var(--line)}.sc-reading li{border-left:0;border-top:1px solid var(--line);padding:6px 12px}.sc-reading li:first-child{border-top:0}
+ .sc-tools label{flex-basis:42%}.sc-walk-top{flex-wrap:wrap;gap:4px 10px}.sc-walk-top span{order:3;flex-basis:100%}
+ /* the echo keeps a readable size: the view card under it used to squeeze the picture to a strip */
+ .ex-image{height:auto}#ex-image #scan-view{flex:none;height:42svh;min-height:280px}
+ body.ex-scene-on #ex-image #scan-view{height:35svh;min-height:260px}body.ex-scene-on #ex-image .view-heading{display:none}}
+@media (max-width:959px) and (orientation:landscape) and (max-height:520px){#explore{grid-template-rows:auto auto auto auto auto}
+ .ex-heart{height:calc(100dvh - 60px);align-self:start}#ex-image #scan-view{flex:none;height:calc(100dvh - 150px);min-height:200px}
+ body.ex-scene-on #explore{grid-template-rows:none;grid-auto-rows:auto;grid-template-areas:"nav nav" "heart image" "walk walk" "tools tools" "read read" "sweep sweep" "card card" "trans trans"}
+ .ex-scene{display:contents}.sc-stage{grid-area:heart}.sc-walk{grid-area:walk}.sc-tools{grid-area:tools}.sc-reading{grid-area:read}.ex-scene .ex-slot{height:calc(100dvh - 60px);min-height:240px;flex:none}}

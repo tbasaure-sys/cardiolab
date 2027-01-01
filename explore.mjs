@@ -9,8 +9,9 @@ import {ANATOMY_GROUPS} from './dissection.mjs';
 import {STAGES,transitionAt,stageStart,blendCamera} from './anatomy-transition.mjs';
 import {ecgValue} from './cycle.mjs';
 import {mountAgeCompare} from './age-compare.mjs';
+import {WALK,walkStart} from './scene.mjs';
 
-const MODE_KEY='cardiolab.mode.v1',INTRO_KEY='cardiolab.explore.intro.v1',LEVEL_KEY='cardiolab.explore.labels.v1';
+const MODE_KEY='cardiolab.mode.v1',INTRO_KEY='cardiolab.explore.intro.v1',LEVEL_KEY='cardiolab.explore.labels.v1',SCENE_KEY='cardiolab.explore.scene.v1',SCENE_TIP='cardiolab.explore.scene.tip.v1';
 const WINDOWS=[['plax','Paraesternal largo'],['psax','Paraesternal corto'],['apical','Apical'],['subcostal','Subcostal'],['ssn','Supraesternal']];
 const ORDER=['plax','plaxRVIn','plaxRVOut','psaxAV','psaxMV','psaxPM','psaxApex','psaxBranch','ductal','a4c','a5c','a2c','a3c','a4cRV','a4cCS','sc4c','scLVOT','scSAX','scBicaval','scRVOT','scRAO','scLAO','ssn','ssnSAX','ssnCrab'];
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
@@ -30,6 +31,7 @@ export function mountExplore(api){
  host.innerHTML=`
  <aside class="ex-nav" aria-label="Vistas y estructuras">
   <div class="ex-nav-head"><span class="eyebrow">VISTAS</span><button class="ex-icon" id="ex-nav-toggle" aria-expanded="true" title="Mostrar u ocultar el panel">⟨</button></div>
+  <div class="ex-seg ex-stage-seg" id="ex-stage-seg" role="group" aria-label="Disposición"><button data-stage-kind="panels" title="Corazón e imagen en paneles separados">Paneles</button><button data-stage-kind="scene" title="Sonda, corazón y pantalla en una sola escena">Escena integrada</button></div>
   <div class="ex-views" id="ex-views"></div>
   <div class="ex-search"><label class="eyebrow" for="ex-q">ESTRUCTURAS</label><input id="ex-q" type="search" placeholder="Buscar: mitral, vena pulmonar…" autocomplete="off"><div id="ex-results" class="ex-results" role="listbox" aria-label="Resultados"></div></div>
   <details class="ex-layers"><summary>Capas anatómicas</summary><div id="ex-groups" class="ex-groups"></div><label class="ex-check"><input type="checkbox" id="ex-isolate"> Aislar la selección</label></details>
@@ -43,6 +45,18 @@ export function mountExplore(api){
    <div class="ex-buttons"><button id="ex-align" title="El corte de frente, orientado como la imagen">Como la imagen</button><button id="ex-split" aria-pressed="false" title="Abre el corazón por el plano como un libro">Separar mitades</button><button id="ex-echo3d" aria-pressed="false" title="La ecografía colocada sobre su propio sector, en 3D">Eco en el plano</button><button id="ex-thorax-btn" aria-pressed="true" title="Tórax con la sonda">Tórax</button><button id="ex-story" class="ex-primary">▶ Del corazón a la imagen</button></div>
   </div>
   <p class="ex-ref" id="ex-ref">Mallas: anatomía de referencia (estática) · cara de corte: volumen del simulador en la fase mostrada</p>
+ </section>
+ <section class="ex-scene" id="ex-scene" aria-label="Escena integrada: sonda, corazón y pantalla" hidden>
+  <ol class="sc-reading" id="sc-reading" aria-live="polite"></ol>
+  <div class="sc-stage"><div class="ex-slot" id="ex-scene-slot"></div><button id="sc-recentre" title="Vuelve al encuadre después de girar la escena a mano" hidden>Recentrar</button></div>
+  <div class="sc-walk" id="sc-walk" hidden><div class="sc-walk-top"><strong id="sc-walk-name"></strong><span id="sc-walk-text"></span><button class="ex-icon" id="sc-walk-close" aria-label="Cerrar el recorrido">×</button></div><div class="sc-walk-steps" id="sc-walk-steps"></div></div>
+  <div class="sc-tools">
+   <label>Tórax<span class="sc-range"><small>sin él</small><input type="range" id="sc-thorax" data-layer="thorax" min="0" max="100"><small>piel</small></span></label>
+   <label>Corazón<span class="sc-range"><small>entero</small><input type="range" id="sc-cut" data-layer="cut" min="0" max="100"><small>abierto</small></span></label>
+   <label>Cara del corte<span class="sc-range"><small>anatomía</small><input type="range" id="sc-echo" data-layer="echo" min="0" max="100"><small>eco</small></span></label>
+   <label>Punto de vista<span class="sc-range"><small>paciente</small><input type="range" id="sc-look" data-layer="look" min="0" max="100"><small>pantalla</small></span></label>
+   <button id="sc-play" class="ex-primary" title="De la sonda a la pantalla, paso a paso">▶ Recorrido</button>
+  </div>
  </section>
  <div class="ex-split-handle" id="ex-handle" role="separator" aria-orientation="vertical" aria-label="Proporción corazón / imagen" tabindex="0"></div>
  <section class="ex-image" id="ex-image" aria-label="Imagen del plano"><div class="ex-slot" id="ex-image-slot"></div><button id="ex-loupe-btn" class="ex-loupe-btn" aria-pressed="false" title="Lupa anatómica: amplía la imagen bajo el puntero y nombra lo que hay">Lupa</button></section>
@@ -74,13 +88,13 @@ export function mountExplore(api){
  function setMode(next,{save=true}={}){
   if(next===mode)return;const prev=mode;mode=next;if(save)store.set(MODE_KEY,next);
   for(const t of tabs){const on=t.dataset.mode===next;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on))}
-  stopStory(false);stopSweepPlay();if(next!=='explore'){setLoupe(false);if(!$('ex-ages').hidden)ages.close()}
+  stopStory(false);stopSweepPlay();if(next!=='explore'){setScene(false,{save:false});setLoupe(false);if(!$('ex-ages').hidden)ages.close()}
   if(next==='explore'){
    if(prev==='solve')api.imageOnly(false);api.closePanels();
    B.add('explore');B.remove('mode-solve');host.hidden=false;
    park(heart);park(scanSec);park(patientSec);$('ex-heart-slot').append(heart);$('ex-image-slot').append(scanSec);$('ex-thorax-slot').append(patientSec);
    api.dissect.setEnabled(true);api.dissect.setAmount(+$('ex-dissect').value/100);api.beam.setLevel(level);api.beam.setEnabled(true);
-   if(api.mode()!=='echo')api.scanMode('echo');
+   if(api.mode()!=='echo')api.scanMode('echo');if(store.get(SCENE_KEY)==='1')setScene(true,{save:false});
    const row=scanSec.querySelector('.scan-modes');if(row)row.insertBefore($('ex-loupe-btn'),row.querySelector(':scope>span:last-child'));
   }else{
    $('ex-image').append($('ex-loupe-btn'));B.remove('explore');host.hidden=true;unpark();api.dissect.setEnabled(false);api.beam.setLevel('complete');api.dissect.setEcho(0);
@@ -92,6 +106,28 @@ export function mountExplore(api){
  for(const t of tabs)t.onclick=()=>setMode(t.dataset.mode);
  $('ex-practice').onclick=()=>setMode('practice');
 
+ // ---------------------------------------------------------------- integrated scene (scene.mjs): an extra arrangement of the
+ // same plane — the patient view fills the stage with the opened heart inside the chest, and the screen stays beside it
+ let sceneOn=false;const scene=api.scene,layers=[...host.querySelectorAll('[data-layer]')],forBoth=f=>{f(api.dissect);if(scene)f(scene.dissect)};
+ function setScene(on,{save=true}={}){on=!!on&&!!scene;if(save)store.set(SCENE_KEY,on?'1':'0');if(on===sceneOn)return;if(on&&mode!=='explore')return;sceneOn=on;stopStory(false);
+  B.toggle('ex-scene-on',on);$('ex-scene').hidden=!on;$('ex-heart').hidden=on;
+  if(on){if(api.mode()!=='echo')api.scanMode('echo');api.align(false);$('ex-scene-slot').append(patientSec);api.dissect.setEnabled(false);scene.beam.setLevel(level);scene.enter();api.sceneRefresh();
+   if(!store.get(SCENE_TIP)){store.set(SCENE_TIP,'1');toast('Toma la sonda para deslizarla, la marca para girarla y el extremo del haz para apuntarlo. Arrastra el fondo para girar la escena.',9000)}}
+  else{scene.leave();$('ex-thorax-slot').append(patientSec);if(mode==='explore'){api.dissect.setEnabled(true);api.dissect.setAmount(+$('ex-dissect').value/100);alignWanted=true;api.align(true)}}
+  for(const b of $('ex-stage-seg').querySelectorAll('button')){const me=(b.dataset.stageKind==='scene')===on;b.classList.toggle('active',me);b.setAttribute('aria-pressed',String(me))}
+  syncScene();api.refresh();dispatchEvent(new Event('resize'));requestAnimationFrame(()=>dispatchEvent(new Event('resize')))}
+ let readingShown='';
+ function syncScene(){if(!scene)return;const L=scene.layers();for(const r of layers)if(document.activeElement!==r||scene.walk)r.value=String(Math.round(L[r.dataset.layer]*100));$('sc-recentre').hidden=!scene.free;
+  const w=scene.walk,html=(scene.reading||[]).map(x=>`<li class="${w&&WALK[w.stage].step===x.step?'here':''}"><b class="sc-num">${x.step}</b><div><small>${esc(x.title)}</small><strong>${esc(x.main)}</strong><span>${esc(x.sub)}</span></div></li>`).join('');
+  if(html!==readingShown){readingShown=html;$('sc-reading').innerHTML=html}
+  $('sc-walk').hidden=!w;$('sc-play').textContent=w?w.playing?'❚❚ Pausa':'▶ Seguir':'▶ Recorrido';
+  if(w){const s=WALK[w.stage];$('sc-walk-name').textContent=`${w.stage+1}/${WALK.length} · ${s.name}`;$('sc-walk-text').textContent=s.text;for(const b of $('sc-walk-steps').children)b.classList.toggle('active',+b.dataset.walk===w.stage)}}
+ if(scene){scene.onChange=syncScene;
+  for(const r of layers)r.oninput=()=>scene.setLayer(r.dataset.layer,r.value/100);
+  $('sc-walk-steps').innerHTML=WALK.map((s,i)=>`<button data-walk="${i}">${i+1}. ${esc(s.name)}</button>`).join('');for(const b of $('sc-walk-steps').children)b.onclick=()=>scene.walkTo(walkStart(+b.dataset.walk));
+  $('sc-play').onclick=()=>{if(scene.walk)scene.pauseWalk();else scene.startWalk();$('ex-scene-slot').scrollIntoView({block:'nearest',behavior:'smooth'})};$('sc-walk-close').onclick=()=>scene.stopWalk();$('sc-recentre').onclick=()=>scene.recentre();
+  for(const b of $('ex-stage-seg').querySelectorAll('button'))b.onclick=()=>setScene(b.dataset.stageKind==='scene')}
+
  // ---------------------------------------------------------------- views
  const viewsHost=$('ex-views');
  function renderViews(){const targets=api.views()||{};viewsHost.innerHTML=WINDOWS.map(([w,name])=>{const ids=ORDER.filter(id=>VIEW_INFO[id]?.window===w&&targets[id]);if(!ids.length)return '';
@@ -100,7 +136,7 @@ export function mountExplore(api){
  let current=null,currentAt=0;
  function goView(id,{animate=true}={}){current=id;stopStory(false);stopSweepPlay();const path=SWEEP_PATHS.find(p=>p.views.includes(id));if(path&&path.id!==sweepPath?.id)setPath(path.id,false);
   if(sweep){const s=sweep.stops.find(x=>x.id===id);if(s){$('ex-sweep-t').value=String(Math.round(s.t*1000));describeSweep(s.t)}}currentAt=performance.now();
-  alignWanted=true;api.go(id,animate);markView()}
+  alignWanted=true;if(sceneOn)scene.recentre();api.go(id,animate);markView()}
  function markView(){for(const b of viewsHost.querySelectorAll('[data-view]'))b.classList.toggle('active',b.dataset.view===current)}
 
  // ---------------------------------------------------------------- dissection and 3D tools
@@ -113,9 +149,9 @@ export function mountExplore(api){
  // anatomy groups and labels
  const hiddenGroups=new Set();
  $('ex-groups').innerHTML=ANATOMY_GROUPS.map(g=>`<label class="ex-check"><input type="checkbox" data-group="${g.id}" checked> ${g.name}</label>`).join('');
- for(const c of $('ex-groups').querySelectorAll('input'))c.onchange=()=>{c.checked?hiddenGroups.delete(c.dataset.group):hiddenGroups.add(c.dataset.group);api.dissect.setHidden(ANATOMY_GROUPS.filter(g=>hiddenGroups.has(g.id)).flatMap(g=>g.ids))};
+ for(const c of $('ex-groups').querySelectorAll('input'))c.onchange=()=>{c.checked?hiddenGroups.delete(c.dataset.group):hiddenGroups.add(c.dataset.group);forBoth(d=>d.setHidden(ANATOMY_GROUPS.filter(g=>hiddenGroups.has(g.id)).flatMap(g=>g.ids)))};
  $('ex-isolate').onchange=()=>applySelectionStyle();
- function setLevel(l){level=l;store.set(LEVEL_KEY,l);for(const b of $('ex-level').querySelectorAll('button'))b.classList.toggle('active',b.dataset.level===l);if(mode==='explore')api.beam.setLevel(l)}
+ function setLevel(l){level=l;store.set(LEVEL_KEY,l);for(const b of $('ex-level').querySelectorAll('button'))b.classList.toggle('active',b.dataset.level===l);scene?.beam.setLevel(l);if(mode==='explore')api.beam.setLevel(l)}
  for(const b of $('ex-level').querySelectorAll('button'))b.onclick=()=>setLevel(b.dataset.level);setLevel(level);
  // proportion heart / image: drag the handle; double click: back to 55 / 45
  {const h=$('ex-handle');let drag=false;let frac=.55;const set=v=>{frac=Math.max(.3,Math.min(.75,v));host.style.setProperty('--ex-hfr',(frac*100).toFixed(1)+'fr');host.style.setProperty('--ex-ifr',((1-frac)*100).toFixed(1)+'fr')};
@@ -156,13 +192,13 @@ export function mountExplore(api){
  $('ex-q').oninput=renderResults;$('ex-q').onkeydown=e=>{if(e.key==='Enter'){const f=res.querySelector('button');if(f)f.click()}};
  function setTarget(e,{fromMesh=false}={}){target=e;hunt=null;api.setTarget(null);if(!fromMesh)api.selectMesh(e?.meshIds?.[0]??null);applySelectionStyle();renderResults();renderCard()}
  function clearTarget(){target=null;hunt=null;api.setTarget(null);api.guideText(null);renderCard()}
- function applySelectionStyle(){api.dissect.setIsolate($('ex-isolate').checked&&target?target.meshIds:null);api.dissect.setDim(!!target)}
+ function applySelectionStyle(){forBoth(d=>{d.setIsolate($('ex-isolate').checked&&target?target.meshIds:null);d.setDim(!!target)})}
  const selectedMeshIds=()=>target?target.meshIds:null;
  function relation(){return target?relationOf(target):null}
  function relationOf(target){const pose=api.pose();if(!pose)return null;const own=target.meshIds.filter(id=>id<39);
   const rel=own.length?planeRelation(api.positions(own),pose,api.k()):null,keys=api.contents()||new Map();
   const inSector=own.some(id=>keys.has('mesh:'+id))||(target.valve&&keys.has('valve:'+target.valve));
-  const labels=api.dissect.labelsInSector?.()||null,acoustic=labels&&target.tissueLabels.length?target.tissueLabels.some(l=>labels.has(l)):null;
+  const labels=api.labelsInSector?.()||null,acoustic=labels&&target.tissueLabels.length?target.tissueLabels.some(l=>labels.has(l)):null;
   if(rel&&inSector&&!rel.crosses){rel.crosses=true;rel.distance=0}
   return {rel,ev:rel?evidence({crosses:rel.crosses,inSector,acoustic}):{level:inSector?2:-1,text:target.status==='noDisponible'?'Sin geometría en el atlas':acoustic?'Su tejido aparece en el sector (volumen acústico)':acoustic===false?'Su tejido no aparece en este corte':'Sin malla propia: se reconoce por sus relaciones'},inSector,acoustic}}
  // «¿Qué estoy viendo?»: every catalogued structure related to the current plane, by level of evidence (never merged)
@@ -240,7 +276,7 @@ export function mountExplore(api){
  chips.innerHTML=STAGES.map((s,i)=>`<button data-stage="${i}" title="${esc(s.text)}">${i+1}. ${esc(s.name)}</button>`).join('');
  for(const b of chips.querySelectorAll('button'))b.onclick=()=>{if(!story)startStory();story.u=stageStart(+b.dataset.stage);story.playing=false;syncStory()};
  function framings(){const cam=api.camera();return {A:api.anatomicalFraming(),B:api.faceOnFraming(),cur:cam}}
- function startStory({intro=false,from=0,to=1,secs=18}={}){stopSweepPlay();const f=framings();
+ function startStory({intro=false,from=0,to=1,secs=18}={}){if(sceneOn)setScene(false,{save:false});stopSweepPlay();const f=framings();
   const wasPlaying=api.speed()>0;setPlaying(false);api.align(false);
   story={u:from,from,to,playing:true,speed:+$('ex-story-speed').value,last:performance.now(),A:f.A,B:f.B,intro,secs,resume:wasPlaying,scan:null,lastStage:-1};
   $('ex-storybar').hidden=intro;B.add('ex-story-on');if(intro)B.add('ex-intro');syncStory()}
@@ -271,7 +307,7 @@ export function mountExplore(api){
   setTimeout(()=>{if(mode!=='explore')return;if(reduce){endState();return}startStory({intro:true,from:stageStart(2),to:stageStart(7),secs:6});
    const stop=()=>{removeEventListener('pointerdown',stop,true);removeEventListener('keydown',stop,true);removeEventListener('wheel',stop,true);if(story?.intro)finishIntro()};
    addEventListener('pointerdown',stop,true);addEventListener('keydown',stop,true);addEventListener('wheel',stop,true)},900);return true}
- function endState(){api.dissect.setAmount(1);dis.value='100';api.scanMode('echo');api.beam.setLevel(level);alignWanted=true;api.align(true);toast('Arrastra el barrido para inclinar el plano de 4 a 5 cámaras, o elige otra vista.')}
+ function endState(){dis.value='100';api.dissect.setAmount(1);api.scanMode('echo');api.beam.setLevel(level);if(sceneOn)return;alignWanted=true;api.align(true);toast('Arrastra el barrido para inclinar el plano de 4 a 5 cámaras, o elige otra vista.')}
  function finishIntro(){stopStory(false);setPlaying(true);endState()}
  let toastTimer=0;function toast(text,ms=6500){const t=$('ex-toast');t.textContent=text;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,ms)}
 
@@ -281,13 +317,13 @@ export function mountExplore(api){
   if(Math.abs(sep-sepGoal)>1e-3){sep+=(sepGoal-sep)*Math.min(1,.12);if(Math.abs(sep-sepGoal)<.002)sep=sepGoal;api.dissect.setSeparation(sep);api.frameShift(sep)}
   if(Math.abs(sepShown-sep)>.01){sepShown=sep}
   drawEcg();syncPlay()}
- function onSlice(msg){if(alignWanted&&mode==='explore'&&!story){alignWanted=false;api.align(true)}
+ function onSlice(msg){if(alignWanted&&mode==='explore'&&!story&&!sceneOn){alignWanted=false;api.align(true)}
   if(current&&api.views()?.[current]){const s=planeAgreement(msg.pose,api.views()[current]).score;if(s<40&&!sweepPlay&&!api.isDragging()&&performance.now()-currentAt>2500){current=null;markView()}}
   if(target||!current)renderCard();else if(mode==='explore')renderCard();updateHunt()}
  function onSelectMesh(id){if(id==null){if(target&&target.meshIds.length)setTarget(null,{fromMesh:true});return}const e=entryOfMesh(id)||ANATOMY.find(x=>x.meshIds.includes(id));if(e&&e!==target)setTarget(e,{fromMesh:true})}
  function ready(){renderViews();setPath(SWEEP_PATHS[0].id,false);renderCard();
   const m=initialMode(store.get(MODE_KEY),api.hasLink());setMode(m,{save:false});if(m==='explore'&&!intro()){if(!current)goView('a4c',{animate:false});endState()}}
- return {ready,frame,onSlice,onSelectMesh,setMode,get mode(){return mode},selectedMeshIds,get target(){return target},get story(){return story?{u:story.u,stage:transitionAt(story.u).stage,playing:story.playing}:null},
+ return {ready,frame,onSlice,onSelectMesh,setMode,setScene,get sceneOn(){return sceneOn},get mode(){return mode},selectedMeshIds,get target(){return target},get story(){return story?{u:story.u,stage:transitionAt(story.u).stage,playing:story.playing}:null},
   sweepTo:t=>{sweepInput.value=String(Math.round(t*1000));toT(t)},setPath:id=>setPath(id),sweepInfo:()=>sweep&&{path:sweep.path.id,kind:sweep.mode,stops:sweep.stops.map(s=>({id:s.id,score:s.score,move:s.move}))},
   find:q=>{const e=searchAnatomy(q,1)[0];if(e)setTarget(e);return e?.id||null},goView,startStory,stopStory,separate:on=>{if(!!sepGoal!==!!on)$('ex-split').click()}};
 }

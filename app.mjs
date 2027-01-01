@@ -42,14 +42,17 @@ import {explainPixel,pixelOf} from './pixel-trace.mjs';
 import {tag} from './provenance.mjs';
 import {LESIONS,PVR,systolicPressure} from './shunt-model.mjs';
 import {ecgValue,setHeartRate} from './cycle.mjs';
-import {mountDissection} from './dissection.mjs';
+import {mountDissection,SECTION_MESH} from './dissection.mjs';
+import {mountScene} from './scene.mjs';
+import {tissueName,entryOfMesh} from './anatomy-registry.mjs';
+import {markerWords} from './probe-where.mjs';
 import {mountExplore} from './explore.mjs';
 import {mountResolver} from './resolver-panel.mjs';
 
 // patient size first: every default depth below is scaled to it
 const PATIENT_KEY='cardiolab.patient.v1';let patient=(()=>{try{return PATIENT_BY_ID[localStorage.getItem(PATIENT_KEY)]}catch{return null}})()||PATIENT_BY_ID.child;setBodyScale(bodyScale(patient));let body=bodyFor(ageYears(patient));setBodyFit(body.fit); // size, thorax and thymus of the patient (thorax-fit.mjs)
 const $=id=>document.getElementById(id),state={...defaultState(),mode:'echo'},scan=$('scan'),ctx=scan.getContext('2d',{willReadFrequently:true});
-let beam=null,planeMap=null,mainValves=null,sketch=createSketch(),manifest,meshes=[],byId=new Map(),views=[],worker,ready=false,busy=false,pending=null,revision=0,active=null,selected=null,crosshair=null;
+let beam=null,scene=null,planeMap=null,mainValves=null,sketch=createSketch(),manifest,meshes=[],byId=new Map(),views=[],worker,ready=false,busy=false,pending=null,revision=0,active=null,selected=null,crosshair=null;
 let frozen=false,sweeping=false,sweepStart=0,sweepBase=0,recording=null,dragging=false,latestRequestedAt=0,frameCount=0;
 let tutor=null,pediatricDisplay=true,instrument=null,references=null,videoImage=null,echoSource='sim',resumeAfterFreeze=false,imageOnly=false;const display=initialDisplay();
 // simulated B-mode: engine, cardiac phase, cine cache of scan-converted images
@@ -127,7 +130,7 @@ function makeView(id,isPatient){
     torso=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0xb4c3ce,transparent:true,opacity:.14,depthWrite:false,side:THREE.DoubleSide,roughness:.7}));scene.add(torso);
     const outline=new THREE.LineSegments(new THREE.EdgesGeometry(geo,16),new THREE.LineBasicMaterial({color:0x6a7c88,transparent:true,opacity:.28}));scene.add(outline);
     torso.refit=()=>{geo.setAttribute('position',new THREE.Float32BufferAttribute(shell(),3));geo.computeVertexNormals();geo.computeBoundingSphere();geo.computeBoundingBox();outline.geometry.dispose();outline.geometry=new THREE.EdgesGeometry(geo,16)};
-    const sternumLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(CHEST_X,CHEST_Y-.129,-.14),new THREE.Vector3(CHEST_X,CHEST_Y-.129,.16)]),new THREE.LineDashedMaterial({color:0x607988,dashSize:.005,gapSize:.005,transparent:true,opacity:.4}));sternumLine.computeLineDistances();scene.add(sternumLine);
+    const sternumLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(CHEST_X,CHEST_Y-.129,-.14),new THREE.Vector3(CHEST_X,CHEST_Y-.129,.16)]),new THREE.LineDashedMaterial({color:0x607988,dashSize:.005,gapSize:.005,transparent:true,opacity:.4}));sternumLine.computeLineDistances();scene.add(sternumLine);torso.extras=[outline,sternumLine];
   }
   const view={host,renderer,scene,camera,orbit,fan,border,ray,probe,point,anatomical,torso,isPatient,targetFan,previewFan,lesionMark};resetCamera(view);
   new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}).observe(host);
@@ -153,10 +156,14 @@ function updateView(v,pose){
 }
 function bindProbeDrag(view){
   const canvas=view.renderer.domElement,raycaster=new THREE.Raycaster();
-  function move(event){if(!dragging||frozen||!ready)return;const rect=canvas.getBoundingClientRect();raycaster.setFromCamera(new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),view.camera);
+  // the point of the skin under the pointer, nearest to where the probe is (the chest has a front and a back)
+  view.skinAt=(clientX,clientY)=>{const rect=canvas.getBoundingClientRect(),o=poseFromState(state).origin;raycaster.setFromCamera(new THREE.Vector2((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1),view.camera);
+    const near=h=>Math.hypot(h.point.x-o[0],h.point.y-o[1],h.point.z-o[2]),hit=raycaster.intersectObject(view.torso).filter(h=>h.point.y<.02).sort((a,b)=>near(a)-near(b))[0];if(!hit)return null;
+    const [sx,sz]=skinParams([hit.point.x,hit.point.y,hit.point.z]);return {x:clamp(sx,...LIMITS.x),z:clamp(sz,...LIMITS.z)}};
+  function move(event){if(!dragging||frozen||!ready||view.sceneOn)return;const rect=canvas.getBoundingClientRect();raycaster.setFromCamera(new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),view.camera);
     const hits=raycaster.intersectObject(view.torso).filter(h=>h.point.y<0);if(!hits.length)return;const point=hits[0].point,[sx,sz]=skinParams([point.x,point.y,point.z]);const bx=state.x,bz=state.z;state.x=clamp(sx,-.110,.110);state.z=clamp(sz,-.155,.2);if(Math.abs(state.x-bx)>Math.abs(state.z-bz))noteManeuver('x',bx,state.x);else noteManeuver('z',bz,state.z);stopSweep();syncControls();requestSlice()}
-  canvas.addEventListener('pointerdown',event=>{if(event.button!==0||frozen)return;dragging=true;canvas.setPointerCapture(event.pointerId);move(event)});
-  canvas.addEventListener('pointermove',move);for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,()=>dragging=false);
+  canvas.addEventListener('pointerdown',event=>{if(event.button!==0||frozen||view.sceneOn)return;dragging=true;canvas.setPointerCapture(event.pointerId);move(event)});
+  canvas.addEventListener('pointermove',move);for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,()=>{if(!view.sceneOn)dragging=false});
 }
 
 function syncEngine(){engine.set({gain:state.gain,freq:display.freq,tgc:[...display.tgc],focus:display.focus,dynamicRange:display.dr,harmonic:display.thi})}
@@ -174,9 +181,9 @@ function accept(msg){
   busy=false;if(msg.type==='error'){status('No se pudo calcular el corte: '+msg.message,true);dispatch();return}
   if(msg.id===revision){if(active&&JSON.stringify(active.pose)!==JSON.stringify(msg.pose)){crosshair=null;display.points=[];if(pixelAsk){pixelAsk=null;PX.hidden=true}}active=msg;active.visible=msg.cuts.filter(c=>visibleCut(c,msg.pose));active.elapsed=performance.now()-latestRequestedAt;latencies.push(active.elapsed);if(latencies.length>100)latencies.shift();
     if(selected&&!active.visible.some(c=>c.id===selected))crosshair=null; // the selection stays when the structure leaves the plane (it can be followed and found again)
-    dissect?.setPose(msg.pose,scanYSign(msg.state.preset,pediatricDisplay));
+    dissect?.setPose(msg.pose,scanYSign(msg.state.preset,pediatricDisplay));scene?.dissect.setPose(msg.pose,scanYSign(msg.state.preset,pediatricDisplay));if(scene?.on)scene.beam.update(active,selected);
     beam?.update(active,selected);beam?.track(msg.pose,scanYSign(msg.state.preset,pediatricDisplay));updateViewCard();showBeamPath();guide?.update(msg.pose,msg.state);if(openPanel==='protocol')protocol?.update();
-    for(const v of views)updateView(v,msg.pose);renderScan();renderStructures();$('latency').textContent=`${Math.round(active.elapsed)} ms`;
+    for(const v of views)updateView(v,msg.pose);renderScan();renderStructures();scene?.update();$('latency').textContent=`${Math.round(active.elapsed)} ms`;
     status(frozen?'Plano congelado':(sweeping?'Barrido de sonda':'Vistas sincronizadas'));$('marker-clock').textContent=`Marcador ${Math.round(markerClock(msg.pose.u))||12} h`;coach?.update();$('depth-readout').textContent=realEcho()?'Vídeo':cmText(msg.pose.depth);
     tutor?.observe(teachingSnapshot());references?.update({...teachingSnapshot(),frozen});explore?.onSlice(msg);resolver?.onSlice(msg);chd?.onSlice?.(msg);
     if(recording)poseLog.push({t:performance.now()-recording.start,pose:msg.pose,controls:msg.state,display:displaySnapshot()});
@@ -569,8 +576,9 @@ let drawSimFailed=false; // a failure drawing the image is reported once and nev
 function animate(now){requestAnimationFrame(animate);frameCount++;videoImage?.tick();
   const dt=Math.min(.1,(now-lastTick)/1000);lastTick=now;if(!frozen&&engine.params.beating&&beatSpeed>0){const np=phase+dt*heartRate/60*beatSpeed;if(np>=1)breathBeat=(breathBeat+1)%BREATH_BEATS;phase=np%1;dop.beat+=dt*heartRate/60*beatSpeed}if(phaseLock!=null){phase=phaseLock;dop.beat=phaseLock}
   if(simEcho()&&ready&&active){if(simQuick&&!dragging&&!sweeping&&now-lastPoseChange>260)requestSim(false);try{drawSim()}catch(e){if(!drawSimFailed){drawSimFailed=true;console.error(e)}}}if(sweeping&&ready&&!frozen&&now-lastSweepRequest>65){state.tilt=clamp(sweepBase+12*Math.sin((now-sweepStart)/1500),-60,60);syncControls();requestSlice();lastSweepRequest=now}beam?.frame(now,selected);planeMap?.frame();explore?.frame(now);
-  if(dissect?.enabled){const N=CINE_PHASES,idx=!engine.params.beating?0:simEcho()&&shownPhaseIndex>=0?shownPhaseIndex%N:Math.floor(phase*N)%N;dissect.request(idx,N);dissect.apply(explore?.selectedMeshIds()||(selected!=null?[selected]:[]),projection,scanWidth,scanHeight)}
-  for(const v of views){v.orbit.update();v.renderer.render(v.scene,v.camera)}guide?.renderInset();guide?.frame();if(recording){if(now-recording.lastFrame>50){compositeFrame();poseLog.push({t:now-recording.start,imageSource:realEcho()?'real-video':'atlas',video:realEcho()?videoImage.metadata():null,display:displaySnapshot(),gain:state.gain});recording.lastFrame=now}$('record').textContent=`■ ${Math.min(10,(now-recording.start)/1000).toFixed(1)} / 10 s`;if(now-recording.start>=10000&&recording.recorder.state==='recording')recording.recorder.stop()}}
+  if(scene?.on){scene.beam.frame(now,selected);scene.frame(now)}
+  for(const D of [dissect,scene?.dissect])if(D?.enabled){const N=CINE_PHASES,idx=!engine.params.beating?0:simEcho()&&shownPhaseIndex>=0?shownPhaseIndex%N:Math.floor(phase*N)%N;D.request(idx,N);D.apply(explore?.selectedMeshIds()||(selected!=null?[selected]:[]),projection,scanWidth,scanHeight)}
+  for(const v of views){if(v===views[1]&&scene?.on)continue;v.orbit.update();v.renderer.render(v.scene,v.camera)}if(!scene?.on)guide?.renderInset();guide?.frame();if(recording){if(now-recording.lastFrame>50){compositeFrame();poseLog.push({t:now-recording.start,imageSource:realEcho()?'real-video':'atlas',video:realEcho()?videoImage.metadata():null,display:displaySnapshot(),gain:state.gain});recording.lastFrame=now}$('record').textContent=`■ ${Math.min(10,(now-recording.start)/1000).toFixed(1)} / 10 s`;if(now-recording.start>=10000&&recording.recorder.state==='recording')recording.recorder.stop()}}
 async function boot(){
   manifest=await (await fetch('assets/anatomy.json')).json();const buffer=await gunzip(await (await fetch('assets/anatomy.bin.gz')).arrayBuffer()); // gzip: half the download
   const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buffer))].map(b=>b.toString(16).padStart(2,'0')).join('');if(hash!==manifest.geometrySHA256)throw Error('La geometría no coincide con su manifiesto');
@@ -579,7 +587,7 @@ async function boot(){
   beam=mountBeamMap({view:views[1],byId,colorFor,onSelect:id=>{if(active)select(id,null)}});
   dissect=mountDissection({THREE,view:views[1],byId,engine,scan,heartIds:[1,2,3,4]});
   // anything that changes the heart (lesion, patient, function) makes the cached cut faces stale
-  for(const k of ['setVariant','setBody','setFunction']){const f=engine[k];engine[k]=(...a)=>{dissect?.invalidate();return f(...a)}}
+  for(const k of ['setVariant','setBody','setFunction']){const f=engine[k];engine[k]=(...a)=>{dissect?.invalidate();scene?.dissect.invalidate();return f(...a)}}
   beam.onFollow=on=>{$('beam-align').classList.toggle('active',on);$('beam-align').setAttribute('aria-pressed',String(on));if(active)views.forEach(v=>updateView(v,active.pose))};
   guide=mountProbeGuide({view:views[0],beam,limits:LIMITS,bones:()=>meshes.filter(m=>m.kind==='bone').map(m=>({name:m.name,positions:m.positions})),hearts:meshes.filter(m=>m.kind==='heart').map(m=>({id:m.id,positions:m.positions,indices:m.indices})),nudge:nudgeProbe,preview:setPreviewPose,blocked:()=>!ready||frozen});
   $('beam-align').onclick=()=>{const p=active?.pose;if(!p)return;beam.setFollow(!beam.follow,p,scanYSign(state.preset,pediatricDisplay))};
@@ -678,8 +686,22 @@ function guideStrip(text,{done=false,onGiveUp=null,onClose=null}={}){let el=$('g
  el.hidden=false;el.classList.toggle('done',done);el.querySelector('span').textContent=text;const g=el.querySelector('.gs-give');g.hidden=!onGiveUp;g.onclick=onGiveUp;el.querySelector('.gs-close').onclick=onClose}
 function faceOnFraming(){const p=active?.pose;if(!p)return null;const y=scanYSign(state.preset,pediatricDisplay),c=[0,1,2].map(i=>p.origin[i]+p.d[i]*p.depth*.5),n=[p.u[1]*p.d[2]-p.u[2]*p.d[1],p.u[2]*p.d[0]-p.u[0]*p.d[2],p.u[0]*p.d[1]-p.u[1]*p.d[0]],dist=p.depth*2.3;
  return {pos:c.map((v,i)=>v-y*n[i]*dist),target:c,up:p.d.map(v=>-y*v)}}
+// what lies at a point of the plane on screen: the contour of an atlas structure within 3 mm, and the tissue of the cut face
+function planeInfo(x,y){const inside=inSector(x,y,active.pose),cut=(scene?.on?scene.dissect:dissect);
+ let best=.003,mesh=null;if(inside)for(const c of active.visible){const a=c.segments;for(let i=0;i<a.length;i+=4){const ax=a[i],ay=a[i+1],dx=a[i+2]-ax,dy=a[i+3]-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(x-ax-t*dx,y-ay-t*dy);if(d<best){best=d;mesh=c.id}}}
+ return {x,y,inside,mesh,meshName:mesh!=null?byId.get(mesh)?.name:null,label:inside?cut.labelAt(x,y):null,depthCm:Math.hypot(x,y)*BODY.k*100}}
 function mountExploreMode(){
  const v=views[1];
+ // the integrated scene lives on the patient view: a second dissection and beam map there, asleep until it is opened
+ const sceneBeam=mountBeamMap({view:views[0],byId,colorFor,onSelect:id=>{if(active)select(id,null)},styled:false,width:2.1});sceneBeam.setEnabled(false);if(mainValves)sceneBeam.setValves(mainValves);
+ scene=mountScene({THREE,view:views[0],dissect:mountDissection({THREE,view:views[0],byId,engine,scan,heartIds:[1,2,3,4]}),beam:sceneBeam,link:$('scene-link'),
+  state:()=>({...state}),pose:()=>active?.pose||null,limits:LIMITS,skinAt:(x,y)=>views[0].skinAt(x,y),setProbe:q=>{if(!ready||frozen)return;stopSweep();for(const [k,v] of Object.entries(q)){noteManeuver(k,state[k],v);state[k]=v}syncControls();requestSlice()},nudge:nudgeProbe,
+  setDragging:on=>{dragging=!!on},refine:()=>requestSlice(),location:()=>guide?.location,hourWords:markerWords,
+  nearest:()=>{const n=active&&simViews?nearestView(active.pose,simViews):null;return n?{name:VIEW_INFO[n.id].name,score:n.score,shows:VIEW_CARD[n.id]?.shows}:null},
+  faceOn:()=>faceOnFraming(),projection:()=>projection,scan,bones:()=>views[0].anatomical.filter(m=>byId.get(m.userData.id).kind==='bone'),
+  info:(x,y)=>{if(!active)return null;const i=planeInfo(x,y),e=i.mesh!=null?entryOfMesh(i.mesh):null;return {...i,name:e?.name||i.meshName,tissue:tissueName(i.label)}},
+  onPick:i=>{const id=i?.mesh??SECTION_MESH[i?.label];if(id!=null)select(id,toWorld(active.pose,i.x,i.y))}});
+ if(active)scene.dissect.setPose(active.pose,scanYSign(state.preset,pediatricDisplay));
  explore=mountExplore({host:$('explore'),heartSection:document.querySelector('.view.anatomy'),scanSection:document.querySelector('.view.scan'),patientSection:document.querySelector('.view.patient'),
   views:()=>simViews,state:()=>({...state}),pose:()=>active?.pose||null,hasLink:()=>!!location.hash&&location.hash.length>2,
   go:(id,animate=true)=>goToView(id,animate),applyState:st=>applyState({...st,mode:state.mode,depth:state.depth,sector:state.sector},{keep:true}),
@@ -694,11 +716,10 @@ function mountExploreMode(){
   frameShift:sep=>{const p=active?.pose;if(!p)return;const k=dissect.radius*.95/p.depth*sep;beam.setFrame(p.u.map(x=>x*k),1+.85*sep)},
   // what lies under a point of the image (magnifier): the contour of an atlas structure within 3 mm, and the tissue of the
   // shown cut face (dissection labelAt), in the plane of the frame on screen
-  imageAt:(clientX,clientY)=>{if(!active||!projection)return null;const r=scan.getBoundingClientRect(),[x,y]=screenToPlane(projection,clientX-r.left,clientY-r.top),inside=inSector(x,y,active.pose);
-   let best=.003,mesh=null;if(inside)for(const cut of active.visible){const a=cut.segments;for(let i=0;i<a.length;i+=4){const ax=a[i],ay=a[i+1],dx=a[i+2]-ax,dy=a[i+3]-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(x-ax-t*dx,y-ay-t*dy);if(d<best){best=d;mesh=cut.id}}}
-   return {x,y,inside,mesh,meshName:mesh!=null?byId.get(mesh)?.name:null,label:inside?dissect.labelAt(x,y):null,depthCm:Math.hypot(x,y)*BODY.k*100}},
+  imageAt:(clientX,clientY)=>{if(!active||!projection)return null;const r=scan.getBoundingClientRect();return planeInfo(...screenToPlane(projection,clientX-r.left,clientY-r.top))},
   scanCanvas:()=>scan,
   ageStill,ageViewDepth,ageClose,patient:()=>patient,
+  scene,sceneRefresh:()=>{if(active){scene.beam.update(active,selected);scene.update()}},labelsInSector:()=>(scene.on?scene.dissect:dissect).labelsInSector(),
   still:(pose,phase,w,h)=>stillOf(pose,scanYSign(state.preset,pediatricDisplay),w,h,phase),
   selectMesh,positions:ids=>ids.map(id=>byId.get(id)?.positions).filter(Boolean),k:()=>BODY.k,contents:()=>beam?.contents(),
   setTarget:p=>setTargetPose(p),imageOnly:on=>setImageOnly(on),
@@ -712,7 +733,7 @@ function mountExploreMode(){
   showPanel:k=>showPanel(k),setTarget:p=>setTargetPose(p),imageOnly:on=>setImageOnly(on),reveal:()=>{setImageOnly(false)},go:id=>goToView(id),bodyScale:()=>BODY.k,status,
   apply:(st,o)=>applyState(st,o),positions:ids=>ids.map(id=>byId.get(id)?.positions).filter(Boolean),contents:()=>beam?.contents()});
  explore.ready();
- if(window.echoLab){echoLab.explore=explore;echoLab.resolver=resolver}
+ if(window.echoLab){echoLab.scene=scene;echoLab.explore=explore;echoLab.resolver=resolver}
 }
 function updateViewCard(){const el=$('view-card'),hide=imageOnly||openPanel==='drills'||(openPanel==='lessons'&&!!lessonPanel?.run); // during a lesson the panel names the view
  planeMap?.setEnabled(!hide&&$('plane-map').checked);
@@ -815,7 +836,7 @@ function tutorApi(){return {
  metadata:()=>exportMetadata()}}
 engine.ready.then(async()=>{
  {const pre=await viewsPromise;viewsPre=pre&&pre.version===VIEWS_VERSION&&(!manifest||pre.geometrySHA256===manifest.geometrySHA256)?pre.fits:null;simViews={...(viewsPre?.[body.key]||await engine.getViews())}} // its own container: every module keeps this object, refitThorax swaps its contents
- try{const byName={};for(const m of meshes)if(m.kind==='heart')byName[m.sourceName]={sourceName:m.sourceName,positions:m.positions,indices:m.indices};mainValves=buildValves(byName,engine.landmarks);beam?.setValves(mainValves);if(active){beam.update(active,selected);views.forEach(v=>updateView(v,active.pose))}}catch(e){console.warn('valvas del mapa del haz',e)}
+ try{const byName={};for(const m of meshes)if(m.kind==='heart')byName[m.sourceName]={sourceName:m.sourceName,positions:m.positions,indices:m.indices};mainValves=buildValves(byName,engine.landmarks);beam?.setValves(mainValves);scene?.beam.setValves(mainValves);if(active){beam.update(active,selected);views.forEach(v=>updateView(v,active.pose))}}catch(e){console.warn('valvas del mapa del haz',e)}
  // window presets start exactly on the reference views computed from the anatomy
  const BASE={plax:'plax',psax:'psaxPM',apical:'a4c',subcostal:'sc4c',ssn:'ssn'};
  presetsFromViews=()=>{for(const [k,v] of Object.entries(BASE)){const t=simViews[v];if(t){const [x,z]=skinParams(t.origin);Object.assign(PRESETS[k],{x,z,target:t.origin.map((o,i)=>o+t.d[i]*.08),up:[...t.u],depth:t.depth})}}};presetsFromViews();
