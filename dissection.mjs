@@ -79,7 +79,10 @@ export function mountDissection({THREE,view,byId,engine,scan,heartIds}){
  const mirror=new THREE.Mesh(section.geometry,sectionMat());mirror.renderOrder=3;mirror.visible=false;group.add(mirror);
  // the echo image laid on its own sector (registered: same plane, sector, scale and orientation as the canvas)
  const echoTex=new THREE.CanvasTexture(scan);echoTex.colorSpace=THREE.SRGBColorSpace;
+ // in the integrated scene the echo is light on the cut face: where no echo comes back (blood) the opened heart shows through
+ const echoFloor={value:1};
  const echo=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({map:echoTex,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false,depthTest:false}));echo.renderOrder=6;echo.visible=false;view.scene.add(echo);
+ echo.material.onBeforeCompile=s=>{s.uniforms.echoFloor=echoFloor;s.fragmentShader='uniform float echoFloor;\n'+s.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\ngl_FragColor.a*=mix(echoFloor,1.,smoothstep(.0,.16,max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b))));')};
  let amount=0,sep=0,on=false,pose=null,ySign=1,grid=null,gridKey='',cache=new Map(),cacheKey='',want=-1,inflight=new Set(),echoOpacity=0,sectionShown=-1,variantSeq=0,colourOf=id=>byId.get(id)?.color,hidden=new Set(),dim=0,isolate=null;
  const planeOf=(p,sign)=>{const r=removedSide(p,sign),o=new THREE.Vector3(...p.origin),nr=new THREE.Vector3(...r);return {keep:new THREE.Plane(nr.clone().negate(),nr.dot(o)),cut:new THREE.Plane(nr,-nr.dot(o))}};
  function quad(g){const P=(x,y)=>[0,1,2].map(i=>pose.origin[i]+pose.u[i]*x+pose.d[i]*y),x1=g.x0+g.size,y1=g.y0+g.size,h=g.step/2;
@@ -117,6 +120,8 @@ export function mountDissection({THREE,view,byId,engine,scan,heartIds}){
   setEnabled(v){on=!!v;if(!on)restore()},get enabled(){return on},
   setAmount(v){amount=Math.max(0,Math.min(1,v))},get amount(){return amount},
   setSeparation(v){sep=Math.max(0,Math.min(1,v))},get separation(){return sep},
+  // the echo hides what lies behind its sector (ribs, back of the chest: scene.mjs) and never what it is drawn on
+  setSolidEcho(v){const m=echo.material;m.depthTest=!!v;m.depthWrite=!!v;m.depthFunc=v?THREE.AlwaysDepth:THREE.LessEqualDepth;m.needsUpdate=true;echoFloor.value=v?.62:1},
   setEcho(v){echoOpacity=Math.max(0,Math.min(1,v))},get echo(){return echoOpacity},
   setHidden(ids){hidden=new Set(ids)},setDim(v){dim=v?1:0},setIsolate(ids){isolate=ids&&ids.length?ids:null},
   invalidate(){variantSeq++;gridKey='';cache=new Map();sectionShown=-1},

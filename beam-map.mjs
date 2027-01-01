@@ -19,11 +19,12 @@ function priority(name){if(/^(Ventr|Aur)/.test(name))return 0;if(/^Válvula/.tes
 
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 
-export function mountBeamMap({view,byId,colorFor,onSelect}){
+// styled: the map also sets the materials of the structures (heart view); on the patient view (scene.mjs) the dissection does
+export function mountBeamMap({view,byId,colorFor,onSelect,styled=true,width=3.2}){
  const host=view.host,layer=document.createElement('div');layer.className='beam-labels';host.append(layer);
  const leaders=document.createElementNS('http://www.w3.org/2000/svg','svg');leaders.setAttribute('class','beam-leaders');layer.append(leaders);
  const path=document.getElementById('beam-path')||document.createElement('div'); // the strip «Eje del haz» at the bottom of the view: labels stay above it
- const material=new LineMaterial({linewidth:3.2,vertexColors:true,transparent:true,depthTest:false,worldUnits:false});
+ const material=new LineMaterial({linewidth:width,vertexColors:true,transparent:true,depthTest:false,worldUnits:false});
  const lines=new LineSegments2(new LineSegmentsGeometry(),material);lines.renderOrder=8;lines.frustumCulled=false;view.scene.add(lines);
  let prevPose=null,enabled=true,valves=[],inBeam=new Map(),ghosts=[],flashes=new Map(),pathText='',pose=null;
  const labels=new Map(); // key → element
@@ -92,7 +93,7 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
 
  function meshIdsInBeam(){const s=new Set();for(const e of inBeam.values())for(const id of e.ids)s.add(id);return s}
  // material state of the heart view: structures in the beam solid, the rest ghosted
- function style(selected){if(!enabled)return;const ids=meshIdsInBeam();
+ function style(selected){if(!enabled||!styled)return;const ids=meshIdsInBeam();
   for(const mesh of view.anatomical){const id=mesh.userData.id,chosen=selected===id,on=ids.has(id);mesh.material.opacity=chosen?1:on?(selected?.55:.9):(selected?.06:.1);mesh.material.depthWrite=false;mesh.userData.beamOn=on}}
 
  function frame(now,selected){
@@ -100,7 +101,7 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
   if(!enabled||level==='none'){layer.hidden=true;return}layer.hidden=false;
   const w=view.renderer.domElement.clientWidth,h=view.renderer.domElement.clientHeight;material.resolution.set(w,h);
   // flashes: entering = bright glow, leaving = warm pulse that fades into the ghost
-  for(const mesh of view.anatomical){const f=flashes.get(mesh.userData.id),mat=mesh.material;if(!f)continue;
+  if(styled)for(const mesh of view.anatomical){const f=flashes.get(mesh.userData.id),mat=mesh.material;if(!f)continue;
    const k=(now-f.t0)/(f.kind==='in'?1100:1500);if(k>=1){flashes.delete(mesh.userData.id);mat.emissive.set(selected===mesh.userData.id?0x263b31:0);style(selected);continue}
    const a=Math.pow(1-k,1.5);if(f.kind==='in'){mat.emissive.setRGB(.55*a,.95*a,.8*a)}else{mat.emissive.setRGB(.9*a,.35*a,.2*a);mat.opacity=Math.max(mat.opacity,.1+.55*a)}}
   // labels: in two columns at the sides of the heart, each joined to its structure by a line, so that no label covers
@@ -153,9 +154,9 @@ export function mountBeamMap({view,byId,colorFor,onSelect}){
  function stepCamera(now){const dt=Math.min(.25,(now-(lastStep||now))/1000);lastStep=now;if(!goal)return;const cam=view.camera,o=view.orbit,k=1-Math.exp(-dt/.22);aligning=true;
   cam.position.lerp(goal.pos,k);o.target.lerp(goal.target,k);cam.up.lerp(goal.up,k).normalize();cam.lookAt(o.target);
   if(cam.position.distanceTo(goal.pos)<1e-4&&cam.up.distanceTo(goal.up)<1e-3){cam.position.copy(goal.pos);cam.up.copy(goal.up);if(!follow)goal=null}aligning=false}
- function setEnabled(on){enabled=on;lines.visible=on;layer.hidden=!on;if(!on){for(const mesh of view.anatomical)mesh.material.emissive.setRGB(0,0,0);flashes.clear()}}
+ function setEnabled(on){enabled=on;lines.visible=on;layer.hidden=!on;if(!on){if(styled)for(const mesh of view.anatomical)mesh.material.emissive.setRGB(0,0,0);flashes.clear()}}
  // framing of the aligned camera: shift of the centre (in units of the depth, world axes) and distance factor; separated halves need room
  function setFrame(s=[0,0,0],z=1){shift=s;zoom=z;if(follow&&lastAim)aim(...lastAim)}
  function setLevel(l){level=l}
- return {setFrame,setLevel,get level(){return level},update,style,frame,setEnabled,setValves,setFollow,track,contentsFor,contents:()=>new Map([...inBeam].map(([k,e])=>[k,{name:e.name,short:e.short,prio:e.prio}])),set onFollow(f){onFollow=f},get follow(){return follow},get goalPosition(){return goal?.pos||null},get enabled(){return enabled},get path(){return pathText},snapshot:()=>({inBeam:[...inBeam.values()].map(e=>e.name),path:pathText,ghosts:ghosts.map(g=>g.name)})};
+ return {setFrame,setLevel,get level(){return level},update,style,frame,setEnabled,setValves,setFollow,track,contentsFor,contents:()=>new Map([...inBeam].map(([k,e])=>[k,{name:e.name,short:e.short,prio:e.prio,size:e.pts.length}])),set onFollow(f){onFollow=f},get follow(){return follow},get goalPosition(){return goal?.pos||null},get enabled(){return enabled},get path(){return pathText},snapshot:()=>({inBeam:[...inBeam.values()].map(e=>e.name),path:pathText,ghosts:ghosts.map(g=>g.name)})};
 }
